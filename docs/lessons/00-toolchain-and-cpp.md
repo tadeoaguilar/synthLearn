@@ -4,7 +4,27 @@
 
 ---
 
-## 1. Install the toolchain (Windows)
+## 1a. Install the toolchain (macOS)
+
+1. **Xcode** from the App Store. Then activate its tools and accept the license:
+   `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer && sudo xcodebuild -license accept`.
+   This gives you Apple **clang** (the compiler) and the macOS SDK.
+2. **CMake ≥ 3.25**: install CMake.app from cmake.org (or `brew install cmake` / `sudo port install cmake`). If you use CMake.app, put it on your PATH by adding this line to `~/.zshrc`:
+   `export PATH="/Applications/CMake.app/Contents/bin:$PATH"`
+3. Optional: **Ninja** (`brew install ninja` / `sudo port install ninja`) for fast command-line builds. Also optional: VS Code with the *C/C++* and *CMake Tools* extensions.
+
+Build and test:
+```bash
+cmake --preset mac                     # configure: generate an Xcode project in build/
+cmake --build --preset mac-debug       # compile (mac-release for optimized)
+ctest --preset mac-debug               # run all tests
+ctest --preset mac-debug -R round      # run tests whose name matches "round"
+build/tests/Debug/synth_tests "[decibels]"   # run Catch2 directly (no .exe on macOS)
+open build/synthLab.xcodeproj          # optional: debug in Xcode
+```
+The presets are defined in `CMakePresets.json`. The CS mapping in section 2 applies here too: on macOS the object files are `.o` instead of `.obj`, and the compiler is clang instead of MSVC.
+
+## 1b. Install the toolchain (Windows)
 
 1. **Visual Studio 2022 Community** (or "Build Tools for Visual Studio 2022") with the workload **"Desktop development with C++"**. This gives you the MSVC compiler (`cl.exe`) and the Windows SDK.
    `winget install Microsoft.VisualStudio.2022.Community`, then add the workload in the Visual Studio Installer.

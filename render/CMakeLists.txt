@@ -1,0 +1,9 @@
+# Offline rendering: file I/O helpers and small programs that write audio files.
+# Kept separate from dsp/ because dsp/ must not do I/O (it runs on the audio thread).
+add_library(synth_render INTERFACE)
+add_library(synth::render ALIAS synth_render)
+target_include_directories(synth_render INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(synth_render INTERFACE synth::dsp)
+
+add_executable(render_sine render_sine.cpp)
+target_link_libraries(render_sine PRIVATE synth::render)

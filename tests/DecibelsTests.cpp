@@ -24,3 +24,4 @@ TEST_CASE("Decibels: silence maps to the floor", "[util][decibels]")
     CHECK(synth::gainToDb(0.0f) == synth::kMinusInfinityDb);
     CHECK(synth::gainToDb(-1.0f) == synth::kMinusInfinityDb); // negative gain is not a level
 }
+

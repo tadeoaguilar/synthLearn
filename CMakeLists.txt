@@ -10,6 +10,9 @@ include(FetchContent)
 # --- DSP engine: pure C++, no JUCE ------------------------------------------
 add_subdirectory(dsp)
 
+# --- Offline rendering: WAV writer + render programs (file I/O, not real-time)
+add_subdirectory(render)
+
 # --- Tests -------------------------------------------------------------------
 option(SYNTHLAB_BUILD_TESTS "Build unit tests" ON)
 if(SYNTHLAB_BUILD_TESTS)

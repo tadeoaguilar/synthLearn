@@ -1,7 +1,9 @@
 add_executable(synth_tests
     DecibelsTests.cpp
+    SineOscillatorTests.cpp
+    WavWriterTests.cpp
 )
-target_link_libraries(synth_tests PRIVATE synth::dsp Catch2::Catch2WithMain)
+target_link_libraries(synth_tests PRIVATE synth::dsp synth::render Catch2::Catch2WithMain)
 
 # Register every Catch2 TEST_CASE individually with CTest so that
 # `ctest -R <name>` can run a single test.

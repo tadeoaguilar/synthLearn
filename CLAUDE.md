@@ -16,10 +16,21 @@ ctest --test-dir build -C Debug               # all tests
 ctest --test-dir build -C Debug -R <regex>    # single test by name
 build/tests/Debug/synth_tests.exe "[tag]"     # Catch2 tag filter
 ```
+## Commands (macOS, Xcode generator via CMakePresets.json)
+The user develops on an Intel Mac (x86_64). CMake comes from CMake.app (`/Applications/CMake.app/Contents/bin`), Ninja from MacPorts.
+```bash
+cmake --preset mac                            # Xcode project in build/
+cmake --build --preset mac-debug              # or mac-release
+ctest --preset mac-debug                      # all tests
+ctest --preset mac-debug -R <regex>           # single test by name
+build/tests/Debug/synth_tests "[tag]"         # Catch2 tag filter
+```
+Warnings on clang are `-Wall -Wextra -Wpedantic`. Keep both MSVC and clang builds warning-free.
+
 New test files must be added to `tests/CMakeLists.txt`. Tests are auto-registered with CTest via `catch_discover_tests`.
 
 ## Architecture rules
-- `dsp/` is a pure C++20 library (`synth::dsp`, namespace `synth`, headers under `dsp/include/synth/<area>/`). **It must never include JUCE.** `plugin/` (from Step 2) is a thin JUCE wrapper that depends on `dsp/`, never the reverse.
+- `dsp/` is a pure C++20 library (`synth::dsp`, namespace `synth`, headers under `dsp/include/synth/<area>/`). **It must never include JUCE** and does no file I/O. Offline file I/O (WAV writing, render programs like `render_sine`) lives in `render/` (`synth::render`); plotting helpers are stdlib-only Python in `tools/`. `plugin/` (from Step 2) is a thin JUCE wrapper that depends on `dsp/`, never the reverse.
 - DSP modules follow `prepare(sampleRate, maxBlockSize)` / `reset()` / `process()` / `processBlock()`. Only `prepare()` may allocate.
 - Real-time audio thread: no allocation, locks, I/O, or exceptions; `noexcept` process functions; share GUI ↔ audio state via `std::atomic` or lock-free FIFOs.
 - Use `float` for audio samples and `double` for accumulating state (phase, tempo/PPQ).

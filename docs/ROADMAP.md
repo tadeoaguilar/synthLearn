@@ -28,8 +28,8 @@ Don't skip ahead: every step uses ideas from the previous ones.
 Later ideas: wavetable oscillators, ladder filter, FM, MPE, microtuning.
 
 ## Progress checklist
-- [ ] Step 0: toolchain installed, `ctest` green, lesson 00 read
-- [ ] Step 1
+- [x] Step 0: toolchain installed, `ctest` green, lesson 00 read
+- [x] Step 1: `SineOscillator`, `WavWriter`, `render_sine`, `tools/plot_wav.py`, lesson 01
 - [ ] Step 2
 - [ ] Step 3
 - [ ] Step 4

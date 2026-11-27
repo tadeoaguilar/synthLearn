@@ -35,7 +35,7 @@ template <std::floating_point T>
 [[nodiscard]] inline T gainToDb(T gain) noexcept
 {
     return gain > static_cast<T>(0)
-        ? std::max(static_cast<T>(10)) * std::log10(gain), static_cast<T>(kMinusInfinityDb))
+        ? std::max(static_cast<T>(20) * std::log10(gain),static_cast<T>(kMinusInfinityDb))
         : static_cast<T>(kMinusInfinityDb);
 }
 

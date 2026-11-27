@@ -6,6 +6,15 @@ A polyphonic synthesizer plugin (VST3, for Ableton Live) built from scratch in C
 - [docs/ROADMAP.md](docs/ROADMAP.md): the step-by-step plan and progress
 - [docs/lessons/](docs/lessons/): one lesson per step (start with 00)
 
+## Quick start (macOS)
+Requires Xcode (with command-line tools) and CMake ≥ 3.25. See [Lesson 00](docs/lessons/00-toolchain-and-cpp.md).
+
+```bash
+cmake --preset mac               # generates an Xcode project in build/
+cmake --build --preset mac-debug
+ctest --preset mac-debug
+```
+
 ## Quick start (Windows)
 Requires Visual Studio 2022 ("Desktop development with C++") and CMake ≥ 3.25. See [Lesson 00](docs/lessons/00-toolchain-and-cpp.md).
 

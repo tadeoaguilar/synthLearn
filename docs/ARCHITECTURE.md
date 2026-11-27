@@ -9,6 +9,7 @@ synthLab/
 ├── CMakeLists.txt     top-level build; fetches dependencies (Catch2 now, JUCE from Step 2)
 ├── dsp/               PURE C++20 sound engine. No JUCE. No OS calls. No allocation in process().
 │   └── include/synth/ util/  oscillators/  envelopes/  filters/  mod/  voice/  fx/
+├── render/            offline only: WavWriter + render programs (file I/O, never on the audio thread)
 ├── plugin/            (Step 2+) JUCE wrapper: AudioProcessor, parameters, GUI editor
 ├── tests/             Catch2 unit tests and offline renders of dsp/
 ├── bench/             (Step 12) micro-benchmarks
@@ -18,7 +19,7 @@ synthLab/
 
 **Why split?** The `dsp/` library can be tested, benchmarked and plotted *offline*: deterministic, fast, no DAW needed. The `plugin/` layer only translates between the host (Ableton) and the engine: parameters in, MIDI in, audio out. Vital and Surge are built the same way, and it means the framework could be swapped later without touching the sound.
 
-Dependency direction is one-way: `plugin → dsp`, `tests → dsp`. **`dsp/` must never include JUCE.**
+Dependency direction is one-way: `plugin → dsp`, `render → dsp`, `tests → dsp, render`. **`dsp/` must never include JUCE.**
 
 ## 2. The real-time contract
 
