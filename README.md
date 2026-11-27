@@ -1,0 +1,16 @@
+# synthLab
+
+A polyphonic synthesizer plugin (VST3, for Ableton Live) built from scratch in C++20 + JUCE, step by step, as a way to learn sound engineering and how it maps to computer science.
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the synth is designed and why
+- [docs/ROADMAP.md](docs/ROADMAP.md): the step-by-step plan and progress
+- [docs/lessons/](docs/lessons/): one lesson per step (start with 00)
+
+## Quick start (Windows)
+Requires Visual Studio 2022 ("Desktop development with C++") and CMake ≥ 3.25. See [Lesson 00](docs/lessons/00-toolchain-and-cpp.md).
+
+```bash
+cmake -B build -G "Visual Studio 17 2022"
+cmake --build build --config Debug
+ctest --test-dir build -C Debug
+```

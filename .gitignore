@@ -1,0 +1,9 @@
+build/
+out/
+.vs/
+.vscode/
+*.user
+*.wav
+__pycache__/
+.cache/
+CMakeUserPresets.json

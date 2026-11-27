@@ -1,0 +1,44 @@
+# synthLab Roadmap
+
+Each step produces:
+- a lesson in `docs/lessons/NN-topic.md` (**Concept → Math → CS mapping → Code walkthrough → Exercises**);
+- code with tests;
+- something you can **hear** or **see**;
+- a git tag `step-NN`.
+
+Don't skip ahead: every step uses ideas from the previous ones.
+
+| # | Step | Sound engineering | Computer science | Result |
+|---|---|---|---|---|
+| 0 | Toolchain + C++ primer | dB vs linear gain | CMake, compile/link, headers, namespaces, templates, concepts, unit tests | Tests pass |
+| 1 | Offline sine → WAV | Sampling, Nyquist, amplitude, phase, frequency | Discrete time, float precision, phase accumulator, binary file formats | `sine.wav` + plot |
+| 2 | JUCE plugin skeleton | Audio callback, buffer size, latency | Real-time threads, callback model, no-alloc rule | Sine in Ableton; pluginval passes |
+| 3 | MIDI + mono voice + smoothing | MIDI note → Hz (12-TET), velocity, clicks | Events, sample-accurate block splitting, atomics, interpolation | Playable mono synth |
+| 4 | ADSR envelope | Amplitude contour, exponential curves | Finite state machines | Natural note shapes |
+| 5 | Oscillators + PolyBLEP | Harmonics, Fourier series, aliasing | Band-limiting, FFT analysis | Clean saw/square/triangle |
+| 6 | Polyphony, sub osc, noise, unison | Chords, beating, detune, stereo | Object pools, voice stealing, data-oriented design | Polyphonic supersaw |
+| 7 | Filters (one-pole → ZDF SVF) | Frequency response, resonance, key tracking | Difference equations, IIR, stability, bilinear transform | Subtractive synthesis |
+| 8 | Filter env, LFOs, mod matrix | Modulation, vibrato, wobble | Routing graphs, control vs audio rate | Movement |
+| 9 | Tempo sync + arpeggiator | Rhythm, swing, gate | Event scheduling, host transport | Arp locked to Ableton |
+| 10 | Effects | Saturation, chorus, delay, reverb | Ring buffers, fractional delay, oversampling, feedback matrices | Finished sound |
+| 11 | GUI | — | MVC, thread-safe UI ↔ audio | Usable interface |
+| 12 | Performance | CPU budget | Profiling, SIMD, cache locality, benchmarks | 16+ voices, low CPU |
+| 13 | Presets + state | — | Serialization, versioning | Save/recall in Live sets |
+
+Later ideas: wavetable oscillators, ladder filter, FM, MPE, microtuning.
+
+## Progress checklist
+- [ ] Step 0: toolchain installed, `ctest` green, lesson 00 read
+- [ ] Step 1
+- [ ] Step 2
+- [ ] Step 3
+- [ ] Step 4
+- [ ] Step 5
+- [ ] Step 6
+- [ ] Step 7
+- [ ] Step 8
+- [ ] Step 9
+- [ ] Step 10
+- [ ] Step 11
+- [ ] Step 12
+- [ ] Step 13
