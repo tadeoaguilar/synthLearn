@@ -30,7 +30,7 @@ Later ideas: wavetable oscillators, ladder filter, FM, MPE, microtuning.
 ## Progress checklist
 - [x] Step 0: toolchain installed, `ctest` green, lesson 00 read
 - [x] Step 1: `SineOscillator`, `WavWriter`, `render_sine`, `tools/plot_wav.py`, lesson 01
-- [ ] Step 2
+- [x] Step 2: `SynthEngine`, JUCE `plugin/` (VST3 + AU + Standalone), no-allocation test, pluginval strictness 10, lesson 02
 - [ ] Step 3
 - [ ] Step 4
 - [ ] Step 5

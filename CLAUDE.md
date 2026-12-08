@@ -25,9 +25,11 @@ ctest --preset mac-debug                      # all tests
 ctest --preset mac-debug -R <regex>           # single test by name
 build/tests/Debug/synth_tests "[tag]"         # Catch2 tag filter
 ```
+The Mac build also makes the plugin (VST3/AU/Standalone under `build/plugin/synthLab_artefacts/<Config>/`) and copies VST3/AU into `~/Library/Audio/Plug-Ins`. Pass `-DSYNTHLAB_BUILD_PLUGIN=OFF` to skip JUCE. Validate with pluginval: `pluginval --strictness-level 10 --validate-in-process --validate <plugin>`.
+
 Warnings on clang are `-Wall -Wextra -Wpedantic`. Keep both MSVC and clang builds warning-free.
 
-New test files must be added to `tests/CMakeLists.txt`. Tests are auto-registered with CTest via `catch_discover_tests`.
+New test files must be added to `tests/CMakeLists.txt`. The test binary replaces global `operator new` (`tests/support/AllocationCounter.cpp`); use `synth::test::AllocationCounter` to assert real-time code does not allocate. Tests are auto-registered with CTest via `catch_discover_tests`.
 
 ## Architecture rules
 - `dsp/` is a pure C++20 library (`synth::dsp`, namespace `synth`, headers under `dsp/include/synth/<area>/`). **It must never include JUCE** and does no file I/O. Offline file I/O (WAV writing, render programs like `render_sine`) lives in `render/` (`synth::render`); plotting helpers are stdlib-only Python in `tools/`. `plugin/` (from Step 2) is a thin JUCE wrapper that depends on `dsp/`, never the reverse.

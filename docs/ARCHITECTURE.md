@@ -6,11 +6,11 @@ synthLab is a polyphonic subtractive synthesizer plugin (VST3, for Ableton Live)
 
 ```
 synthLab/
-├── CMakeLists.txt     top-level build; fetches dependencies (Catch2 now, JUCE from Step 2)
+├── CMakeLists.txt     top-level build; fetches dependencies (Catch2, JUCE)
 ├── dsp/               PURE C++20 sound engine. No JUCE. No OS calls. No allocation in process().
-│   └── include/synth/ util/  oscillators/  envelopes/  filters/  mod/  voice/  fx/
+│   └── include/synth/ engine/  util/  oscillators/  envelopes/  filters/  mod/  voice/  fx/
 ├── render/            offline only: WavWriter + render programs (file I/O, never on the audio thread)
-├── plugin/            (Step 2+) JUCE wrapper: AudioProcessor, parameters, GUI editor
+├── plugin/            JUCE wrapper: AudioProcessor → synth::SynthEngine; later parameters and GUI
 ├── tests/             Catch2 unit tests and offline renders of dsp/
 ├── bench/             (Step 12) micro-benchmarks
 ├── tools/             Python helpers: plot waveforms and spectra of rendered WAVs

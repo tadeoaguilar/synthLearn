@@ -14,6 +14,7 @@ cmake --preset mac               # generates an Xcode project in build/
 cmake --build --preset mac-debug
 ctest --preset mac-debug
 ```
+The build also produces the plugin (VST3, AU, Standalone) and copies it into `~/Library/Audio/Plug-Ins`. See [Lesson 02](docs/lessons/02-plugin-skeleton.md) for loading it in Ableton.
 
 ## Quick start (Windows)
 Requires Visual Studio 2022 ("Desktop development with C++") and CMake ≥ 3.25. See [Lesson 00](docs/lessons/00-toolchain-and-cpp.md).

@@ -1,7 +1,9 @@
 add_executable(synth_tests
     DecibelsTests.cpp
     SineOscillatorTests.cpp
+    SynthEngineTests.cpp
     WavWriterTests.cpp
+    support/AllocationCounter.cpp   # replaces global operator new (see the file)
 )
 target_link_libraries(synth_tests PRIVATE synth::dsp synth::render Catch2::Catch2WithMain)
 
