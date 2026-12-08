@@ -31,7 +31,7 @@ Later ideas: wavetable oscillators, ladder filter, FM, MPE, microtuning.
 - [x] Step 0: toolchain installed, `ctest` green, lesson 00 read
 - [x] Step 1: `SineOscillator`, `WavWriter`, `render_sine`, `tools/plot_wav.py`, lesson 01
 - [x] Step 2: `SynthEngine`, JUCE `plugin/` (VST3 + AU + Standalone), no-allocation test, pluginval strictness 10, lesson 02
-- [ ] Step 3
+- [x] Step 3: MIDI parsing, note → Hz, velocity, `LinearSmoother`, `NoteStack`, `MonoVoice` (legato + glide), sample-accurate block splitting, Level/Glide parameters via atomics, lesson 03
 - [ ] Step 4
 - [ ] Step 5
 - [ ] Step 6

@@ -1,5 +1,9 @@
 add_executable(synth_tests
     DecibelsTests.cpp
+    LinearSmootherTests.cpp
+    MidiTests.cpp
+    MonoVoiceTests.cpp
+    NoteStackTests.cpp
     SineOscillatorTests.cpp
     SynthEngineTests.cpp
     WavWriterTests.cpp

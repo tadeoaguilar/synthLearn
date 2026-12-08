@@ -1,6 +1,6 @@
 #pragma once
 // The plugin's AudioProcessor: what the host (Ableton) loads and calls.
-// Lesson: docs/lessons/02-plugin-skeleton.md
+// Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md
 //
 // This class is deliberately thin. It translates between JUCE's types and our
 // engine (synth::SynthEngine), which does all the sound work and knows
@@ -9,6 +9,10 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <synth/engine/SynthEngine.h>
+#include <synth/midi/Midi.h>
+
+#include <atomic>
+#include <vector>
 
 class SynthLabProcessor final : public juce::AudioProcessor
 {
@@ -41,11 +45,25 @@ public:
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
 
-    // --- State save/restore: Step 13 ---------------------------------------
-    void getStateInformation(juce::MemoryBlock&) override {}
-    void setStateInformation(const void*, int) override {}
+    // --- State save/restore (minimal now; presets and versioning in Step 13)
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
 
 private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    // Upper bound on MIDI events per block. Real blocks carry a handful;
+    // anything beyond this is dropped rather than allocating on the audio thread.
+    static constexpr std::size_t kMaxEventsPerBlock = 1024;
+
+    juce::AudioProcessorValueTreeState parameters_;
+
+    // Owned by parameters_. The host/GUI thread writes them, the audio
+    // thread reads them: std::atomic makes that safe without a lock.
+    std::atomic<float>* levelDb_ = nullptr;
+    std::atomic<float>* glideMs_ = nullptr;
+
+    std::vector<synth::MidiEvent> events_;   // capacity reserved in the constructor
     synth::SynthEngine engine_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthLabProcessor)

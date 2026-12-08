@@ -36,5 +36,5 @@ New test files must be added to `tests/CMakeLists.txt`. The test binary replaces
 - DSP modules follow `prepare(sampleRate, maxBlockSize)` / `reset()` / `process()` / `processBlock()`. Only `prepare()` may allocate.
 - Real-time audio thread: no allocation, locks, I/O, or exceptions; `noexcept` process functions; share GUI ↔ audio state via `std::atomic` or lock-free FIFOs.
 - Use `float` for audio samples and `double` for accumulating state (phase, tempo/PPQ).
-- Compare floats in tests with Catch2 matchers (`WithinAbs`/`WithinRel`), never `==`.
+- Compare floats in tests with Catch2 matchers (`WithinAbs`/`WithinRel`), never `==`. In code, the plugin build has `-Wfloat-equal` (JUCE warning flags); when bit-exact comparison is intended (e.g. "parameter unchanged since last block") use `synth::exactlyEqual` (`synth/util/ExactlyEqual.h`).
 - Warnings are on (`/W4 /permissive-`). Keep the build warning-free.

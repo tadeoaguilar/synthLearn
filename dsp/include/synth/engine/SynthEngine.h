@@ -1,78 +1,132 @@
 #pragma once
 // The top-level sound engine: the one object the plugin talks to.
-// Lesson: docs/lessons/02-plugin-skeleton.md
-//
-// In Step 2 it only plays a constant sine tone, but it already has the shape
-// it will keep for the whole project:
+// Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md
 //
 //   host (Ableton) ──► plugin/ (JUCE AudioProcessor) ──► SynthEngine (pure C++)
 //
-// The plugin translates JUCE types into plain pointers and ints and calls
-// processBlock(). Everything that makes sound lives here, so it can be tested
-// offline without a DAW and without JUCE.
+// Step 3: a monophonic synth. MIDI events arrive with a sample offset inside
+// the block; processBlock() renders up to each event, applies it, and
+// continues ("block splitting"), so every note starts on its exact sample
+// whatever the host's buffer size.
 //
 // Real-time contract (docs/ARCHITECTURE.md §2): processBlock() runs on the
 // host's audio thread. It must not allocate, lock, do I/O or throw.
 
-#include <synth/oscillators/SineOscillator.h>
+#include <synth/midi/Midi.h>
 #include <synth/util/Decibels.h>
+#include <synth/util/ExactlyEqual.h>
+#include <synth/util/LinearSmoother.h>
+#include <synth/voice/MonoVoice.h>
+#include <synth/voice/NoteStack.h>
 
 #include <algorithm>
+#include <span>
 
 namespace synth {
 
 class SynthEngine
 {
 public:
-    // Output level of the test tone. Quiet on purpose: a constant sine at
-    // full scale is unpleasant (and can be harmful) on headphones.
-    static constexpr float kLevelDb = -18.0f;
-    static constexpr double kFrequencyHz = 440.0;
+    static constexpr float kDefaultLevelDb = -12.0f;
+    static constexpr double kLevelSmoothingMs = 20.0;
 
     // Called by the host before playback, on a non-real-time thread. It may
     // be called again later with a different sample rate or block size.
     void prepare(double sampleRate, int maxBlockSize) noexcept
     {
-        osc_.prepare(sampleRate, maxBlockSize);
-        osc_.setFrequency(kFrequencyHz);
+        voice_.prepare(sampleRate, maxBlockSize);
+        level_.prepare(sampleRate, kLevelSmoothingMs);
         reset();
     }
 
-    void reset() noexcept { osc_.reset(); }
-
-    // Fill `numChannels` output buffers of `numSamples` samples each.
-    //
-    // `channels` is an array of pointers, one per channel: channels[0] is the
-    // left channel's samples, channels[1] the right channel's. This is the
-    // "non-interleaved" layout used by VST3, AU and JUCE.
-    //
-    //   float* const* channels
-    //   └─┬──┘ └─┬─┘ └─ pointer to the array of channel pointers
-    //     │      └─ the channel pointers themselves can't be reseated by us
-    //     └─ but the samples they point to are writable
-    //
-    // numSamples can be anything from 0 up to the maxBlockSize given to
-    // prepare(), and it can change from call to call.
-    void processBlock(float* const* channels, int numChannels, int numSamples) noexcept
+    // Silence everything immediately (transport jump, plugin re-activation).
+    void reset() noexcept
     {
-        if (numChannels <= 0 || numSamples <= 0)
-            return;
-
-        // Render the (mono) sine once, into the first channel...
-        float* first = channels[0];
-        osc_.processBlock(first, numSamples);
-        for (int i = 0; i < numSamples; ++i)
-            first[i] *= gain_;
-
-        // ...then copy it to the others. Same signal on left and right puts
-        // the sound in the center of the stereo image.
-        for (int ch = 1; ch < numChannels; ++ch)
-            std::copy(first, first + numSamples, channels[ch]);
+        voice_.reset();
+        heldNotes_.clear();
+        level_.setCurrentAndTarget(dbToGain(levelDb_));
     }
 
+    // --- Parameters: call once per block, before processBlock() -----------
+    void setLevelDb(float db) noexcept
+    {
+        if (exactlyEqual(db, levelDb_))
+            return;   // skip the pow() when nothing changed (the usual case)
+        levelDb_ = db;
+        level_.setTarget(dbToGain(db));
+    }
+
+    void setGlideMs(float ms) noexcept { voice_.setGlideMs(ms); }
+
+    // --- Audio ---------------------------------------------------------------
+    // channels: one pointer per output channel (non-interleaved), see Lesson 02.
+    // events:   MIDI for this block, sorted by sampleOffset in [0, numSamples).
+    void processBlock(float* const* channels, int numChannels, int numSamples,
+                      std::span<const MidiEvent> events = {}) noexcept
+    {
+        // No early return for numSamples == 0: hosts can deliver MIDI in an
+        // empty block, and a note-on there must still be applied.
+        if (numChannels <= 0 || numSamples < 0)
+            return;
+
+        float* out = channels[0];
+        int pos = 0;
+        for (const MidiEvent& ev : events)
+        {
+            // Clamp: a misbehaving host could send offsets outside the
+            // block or out of order. Never index outside the buffer.
+            const int eventPos = std::clamp(ev.sampleOffset, pos, numSamples);
+            render(out + pos, eventPos - pos);   // audio *before* the event
+            handleEvent(ev);                     // the event, exactly here
+            pos = eventPos;
+        }
+        render(out + pos, numSamples - pos);     // the rest of the block
+
+        for (int ch = 1; ch < numChannels; ++ch)
+            std::copy(out, out + numSamples, channels[ch]);
+    }
+
+    [[nodiscard]] const MonoVoice& voice() const noexcept { return voice_; }
+
 private:
-    SineOscillator osc_;
-    float gain_ = dbToGain(kLevelDb);
+    void render(float* out, int numSamples) noexcept
+    {
+        for (int i = 0; i < numSamples; ++i)
+            out[i] = voice_.process() * level_.getNextValue();
+    }
+
+    void handleEvent(const MidiEvent& ev) noexcept
+    {
+        switch (ev.type)
+        {
+        case MidiEvent::Type::NoteOn:
+            heldNotes_.push(ev.note);
+            voice_.noteOn(ev.note, ev.velocity);
+            break;
+
+        case MidiEvent::Type::NoteOff:
+        {
+            const bool wasTop = !heldNotes_.empty() && heldNotes_.top() == ev.note;
+            if (!heldNotes_.remove(ev.note))
+                break;                          // wasn't held: ignore
+            if (heldNotes_.empty())
+                voice_.noteOff();               // last key up: fade out
+            else if (wasTop)
+                voice_.glideTo(heldNotes_.top()); // fall back to the previous key
+            break;
+        }
+
+        case MidiEvent::Type::AllNotesOff:
+            heldNotes_.clear();
+            voice_.noteOff();
+            break;
+        }
+    }
+
+    MonoVoice voice_;
+    NoteStack heldNotes_;
+    LinearSmoother<float> level_;
+    float levelDb_ = kDefaultLevelDb;
 };
 
 } // namespace synth
