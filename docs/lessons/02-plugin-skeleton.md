@@ -228,7 +228,7 @@ ctest --preset mac-debug
 2. In the browser: *Plug-Ins → synthLab* (under the VST3 or AU section, from the manufacturer "synthLab"). Drag it onto a MIDI track.
 3. The tone starts as soon as the plugin is loaded. Mute the track or switch the device off with its power button to stop it.
 
-After a rebuild, Live keeps the old binary loaded. Remove the device and re-add it, or restart Live, to hear the new one. Use Release builds for anything performance-related (`mac-release`); Debug builds are 5-20× slower.
+Live keeps a plugin's binary loaded until it quits, so **quit Live before rebuilding** and start it again afterwards. Re-adding the device isn't enough. Step-by-step setup, the edit → build → listen loop and troubleshooting are in [docs/RUNNING.md](../RUNNING.md). Use Release builds for anything performance-related (`mac-release`); Debug builds are 5-20× slower.
 
 **On Windows:** build, then copy `build\plugin\synthLab_artefacts\Debug\VST3\synthLab.vst3` (it's a folder) into `C:\Program Files\Common Files\VST3` (needs admin), and rescan in Live.
 

@@ -373,7 +373,7 @@ cmake --build --preset mac-release  # Release is what you want in Live
 ctest --preset mac-release
 ```
 
-In Ableton, remove synthLab from the track and add it again (or restart Live) to load the new build. Then:
+Quit Live before building, then start it again to load the new build (Live keeps the old binary in memory until it quits). For setup, the computer keyboard, automation and troubleshooting, see [docs/RUNNING.md](../RUNNING.md). Then:
 
 1. **Play** with a MIDI keyboard, or Live's computer keyboard (press `M`, then use the A-K row). The synth is now silent until you play.
 2. **Velocity**: play softly and hard (with the computer keyboard, `C`/`V` change the velocity).

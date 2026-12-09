@@ -25,7 +25,7 @@ ctest --preset mac-debug                      # all tests
 ctest --preset mac-debug -R <regex>           # single test by name
 build/tests/Debug/synth_tests "[tag]"         # Catch2 tag filter
 ```
-The Mac build also makes the plugin (VST3/AU/Standalone under `build/plugin/synthLab_artefacts/<Config>/`) and copies VST3/AU into `~/Library/Audio/Plug-Ins`. Pass `-DSYNTHLAB_BUILD_PLUGIN=OFF` to skip JUCE. Validate with pluginval: `pluginval --strictness-level 10 --validate-in-process --validate <plugin>`.
+The Mac build also makes the plugin (VST3/AU/Standalone under `build/plugin/synthLab_artefacts/<Config>/`) and copies VST3/AU into `~/Library/Audio/Plug-Ins`. Pass `-DSYNTHLAB_BUILD_PLUGIN=OFF` to skip JUCE. How-to for running/Ableton lives in `docs/RUNNING.md`; keep it current when build outputs, parameters or targets change. Validate with pluginval: `pluginval --strictness-level 10 --validate-in-process --validate <plugin>`.
 
 Warnings on clang are `-Wall -Wextra -Wpedantic`. Keep both MSVC and clang builds warning-free.
 
