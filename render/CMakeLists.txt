@@ -10,3 +10,6 @@ target_link_libraries(render_sine PRIVATE synth::render)
 
 add_executable(render_adsr render_adsr.cpp)
 target_link_libraries(render_adsr PRIVATE synth::render)
+
+add_executable(render_osc render_osc.cpp)
+target_link_libraries(render_osc PRIVATE synth::render)

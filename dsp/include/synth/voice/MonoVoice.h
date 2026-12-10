@@ -1,8 +1,9 @@
 #pragma once
 // One sounding note: an oscillator shaped by an ADSR envelope.
-// Lessons: docs/lessons/03-midi-mono-voice.md, docs/lessons/04-adsr-envelope.md
+// Lessons: docs/lessons/03-midi-mono-voice.md, docs/lessons/04-adsr-envelope.md,
+//          docs/lessons/05-oscillators-polyblep.md
 //
-//   pitch smoother (in semitones) ──► midiNoteToHz ──► SineOscillator ──► × velocity × env ──► out
+//   pitch smoother (in semitones) ──► midiNoteToHz ──► Oscillator ──────► × velocity × env ──► out
 //                                                                             ▲          ▲
 //                         velocity smoother (5 ms ramp on change) ────────────┘          │
 //                         Adsr (attack, decay, sustain, release) ────────────────────────┘
@@ -22,7 +23,7 @@
 
 #include <synth/envelopes/Adsr.h>
 #include <synth/midi/Midi.h>
-#include <synth/oscillators/SineOscillator.h>
+#include <synth/oscillators/Oscillator.h>
 #include <synth/util/LinearSmoother.h>
 
 namespace synth {
@@ -56,6 +57,11 @@ public:
         glideMs_ = ms;
         pitch_.setRampMs(ms);
     }
+
+    // Takes effect at once, even mid-note: a sudden change of waveform can
+    // click (Lesson 05, exercise 5).
+    void setWaveform(Waveform w) noexcept { osc_.setWaveform(w); }
+    void setAntiAliasing(bool on) noexcept { osc_.setAntiAliasing(on); }
 
     void setAttackMs(double ms) noexcept { env_.setAttackMs(ms); }
     void setDecayMs(double ms) noexcept { env_.setDecayMs(ms); }
@@ -132,7 +138,7 @@ private:
             osc_.setFrequency(midiNoteToHz(pitch_.getCurrentValue()));
     }
 
-    SineOscillator osc_;
+    Oscillator osc_;
     Adsr env_;
     LinearSmoother<float> velocity_;
     LinearSmoother<double> pitch_;   // double: it feeds the phase increment

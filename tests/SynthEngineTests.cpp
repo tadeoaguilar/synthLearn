@@ -7,6 +7,7 @@
 
 #include "support/AllocationCounter.h"
 #include "support/Signal.h"
+#include "support/Spectrum.h"
 
 #include <algorithm>
 #include <array>
@@ -36,14 +37,16 @@ MidiEvent noteOff(int note, int offset = 0)
     return { MidiEvent::Type::NoteOff, note, 0.0f, offset };
 }
 
-// Most tests use a "gate" envelope: 5 ms in, full sustain, 5 ms out. That
-// keeps notes at a steady, full level to measure, like Step 3's on/off.
+// Most tests use a sine (easy to measure: zero crossings, max slope) and a
+// "gate" envelope: 5 ms in, full sustain, 5 ms out. That keeps notes at a
+// steady, full level to measure, like Step 3's on/off.
 constexpr float kGateMs = 5.0f;
 
 synth::SynthEngine makeEngine(float levelDb = 0.0f)
 {
     synth::SynthEngine engine;
     engine.prepare(kSampleRate, kMaxBlock);
+    engine.setWaveform(synth::Waveform::Sine);
     engine.setAttackMs(kGateMs);
     engine.setSustainLevel(1.0f);
     engine.setReleaseMs(kGateMs);
@@ -279,6 +282,23 @@ TEST_CASE("Engine: a fast retrigger doesn't click", "[engine][adsr][smooth]")
     engine.setReleaseMs(300.0f);
     const auto out = render(engine, 9600, { noteOn(69, 0), noteOff(69, 4800), noteOn(69, 5280) });
     CHECK(maxStep(out) < 0.07f);   // sine slope ≈ 0.058
+}
+
+// --- Oscillator -------------------------------------------------------------------------
+
+TEST_CASE("Engine: the waveform parameter changes the harmonics", "[engine][osc]")
+{
+    // Note 69 = 440 Hz isn't on an FFT bin, so look for the 2nd harmonic
+    // (880 Hz, around bin 150 of 8192) as the loudest bin near it.
+    const auto secondHarmonicDb = [](synth::Waveform w) {
+        auto engine = makeEngine();
+        engine.setWaveform(w);
+        const auto out = render(engine, 9600 + 8192, { noteOn(69) });
+        const auto db = synth::test::magnitudeDb(slice(out, 9600, 8192));
+        return *std::max_element(db.begin() + 145, db.begin() + 156);
+    };
+    CHECK(secondHarmonicDb(synth::Waveform::Sine) < -80.0);
+    CHECK(secondHarmonicDb(synth::Waveform::Saw) > -12.0);   // (2/pi)/2: about -10 dB
 }
 
 // --- Channels and real-time rules ---------------------------------------------

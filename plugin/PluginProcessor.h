@@ -1,7 +1,7 @@
 #pragma once
 // The plugin's AudioProcessor: what the host (Ableton) loads and calls.
 // Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md,
-//          docs/lessons/04-adsr-envelope.md
+//          docs/lessons/04-adsr-envelope.md, docs/lessons/05-oscillators-polyblep.md
 //
 // This class is deliberately thin. It translates between JUCE's types and our
 // engine (synth::SynthEngine), which does all the sound work and knows
@@ -68,6 +68,8 @@ private:
     std::atomic<float>* decayMs_ = nullptr;
     std::atomic<float>* sustainPercent_ = nullptr;
     std::atomic<float>* releaseMs_ = nullptr;
+    std::atomic<float>* waveform_ = nullptr;       // choice index, as a float
+    std::atomic<float>* antiAliasing_ = nullptr;   // 0 or 1
 
     std::vector<synth::MidiEvent> events_;   // capacity reserved in the constructor
     synth::SynthEngine engine_;

@@ -1,7 +1,7 @@
 #pragma once
 // The top-level sound engine: the one object the plugin talks to.
 // Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md,
-//          docs/lessons/04-adsr-envelope.md
+//          docs/lessons/04-adsr-envelope.md, docs/lessons/05-oscillators-polyblep.md
 //
 //   host (Ableton) ──► plugin/ (JUCE AudioProcessor) ──► SynthEngine (pure C++)
 //
@@ -9,7 +9,7 @@
 // the block; processBlock() renders up to each event, applies it, and
 // continues ("block splitting"), so every note starts on its exact sample
 // whatever the host's buffer size. Step 4: each note is shaped by an ADSR
-// envelope inside the voice.
+// envelope inside the voice. Step 5: band-limited saw, square and triangle.
 //
 // Real-time contract (docs/ARCHITECTURE.md §2): processBlock() runs on the
 // host's audio thread. It must not allocate, lock, do I/O or throw.
@@ -59,6 +59,10 @@ public:
     }
 
     void setGlideMs(float ms) noexcept { voice_.setGlideMs(ms); }
+
+    // Oscillator.
+    void setWaveform(Waveform w) noexcept { voice_.setWaveform(w); }
+    void setAntiAliasing(bool on) noexcept { voice_.setAntiAliasing(on); }
 
     // Envelope. Times in ms; sustain is a level from 0 to 1.
     void setAttackMs(float ms) noexcept { voice_.setAttackMs(ms); }

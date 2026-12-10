@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace ParamIDs {
 // Stable IDs: hosts store automation and saved sets by these strings.
 // Never rename one once a Live set uses it.
@@ -9,6 +12,8 @@ inline constexpr const char* attack = "attack";
 inline constexpr const char* decay = "decay";
 inline constexpr const char* sustain = "sustain";
 inline constexpr const char* release = "release";
+inline constexpr const char* waveform = "waveform";
+inline constexpr const char* antiAliasing = "antialias";
 } // namespace ParamIDs
 
 juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createParameterLayout()
@@ -58,6 +63,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createPar
         std::make_unique<AudioParameterFloat>(
             ParameterID{ ParamIDs::release, 2 }, "Release",
             releaseRange, static_cast<float>(Adsr::kDefaultReleaseMs), ms),
+
+        // Step 5 (version hint 3). A choice parameter is an index into this
+        // list, in the same order as synth::Waveform. Append new waveforms at
+        // the end: saved sets store the index.
+        std::make_unique<AudioParameterChoice>(
+            ParameterID{ ParamIDs::waveform, 3 }, "Waveform",
+            StringArray{ "Sine", "Saw", "Square", "Triangle" },
+            static_cast<int>(synth::Oscillator::kDefaultWaveform)),
+        // A learning switch: turn PolyBLEP off to *hear* aliasing.
+        std::make_unique<AudioParameterBool>(
+            ParameterID{ ParamIDs::antiAliasing, 3 }, "Anti-aliasing", true),
     };
 }
 
@@ -72,8 +88,11 @@ SynthLabProcessor::SynthLabProcessor()
     decayMs_ = parameters_.getRawParameterValue(ParamIDs::decay);
     sustainPercent_ = parameters_.getRawParameterValue(ParamIDs::sustain);
     releaseMs_ = parameters_.getRawParameterValue(ParamIDs::release);
+    waveform_ = parameters_.getRawParameterValue(ParamIDs::waveform);
+    antiAliasing_ = parameters_.getRawParameterValue(ParamIDs::antiAliasing);
     jassert(levelDb_ != nullptr && glideMs_ != nullptr && attackMs_ != nullptr
-            && decayMs_ != nullptr && sustainPercent_ != nullptr && releaseMs_ != nullptr);
+            && decayMs_ != nullptr && sustainPercent_ != nullptr && releaseMs_ != nullptr
+            && waveform_ != nullptr && antiAliasing_ != nullptr);
 
     events_.reserve(kMaxEventsPerBlock);   // the one allocation for MIDI, up front
 }
@@ -140,6 +159,13 @@ void SynthLabProcessor::pushParametersToEngine() noexcept
     engine_.setDecayMs(decayMs_->load(relaxed));
     engine_.setSustainLevel(sustainPercent_->load(relaxed) * 0.01f);
     engine_.setReleaseMs(releaseMs_->load(relaxed));
+
+    // Choice and bool parameters are stored as floats too: the index
+    // (0, 1, 2, 3) and 0 or 1. Round rather than truncate, to be safe
+    // against a value like 2.9999.
+    const int waveIndex = std::clamp(static_cast<int>(std::lround(waveform_->load(relaxed))), 0, 3);
+    engine_.setWaveform(static_cast<synth::Waveform>(waveIndex));
+    engine_.setAntiAliasing(antiAliasing_->load(relaxed) >= 0.5f);
 }
 
 juce::AudioProcessorEditor* SynthLabProcessor::createEditor()

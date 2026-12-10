@@ -33,7 +33,7 @@ Later ideas: wavetable oscillators, ladder filter, FM, MPE, microtuning.
 - [x] Step 2: `SynthEngine`, JUCE `plugin/` (VST3 + AU + Standalone), no-allocation test, pluginval strictness 10, lesson 02
 - [x] Step 3: MIDI parsing, note → Hz, velocity, `LinearSmoother`, `NoteStack`, `MonoVoice` (legato + glide), sample-accurate block splitting, Level/Glide parameters via atomics, lesson 03
 - [x] Step 4: `Adsr` (exponential segments, explicit FSM, retrigger from current level, rates not times), `MonoVoice` legato vs retrigger, Attack/Decay/Sustain/Release parameters, `render_adsr`, lesson 04
-- [ ] Step 5
+- [x] Step 5: `Oscillator` (sine, saw, square, triangle; PolyBLEP + PolyBLAMP), `fft` + spectrum/aliasing tests, Waveform and Anti-aliasing parameters, `render_osc`, `tools/plot_spectrum.py`, lesson 05
 - [ ] Step 6
 - [ ] Step 7
 - [ ] Step 8
