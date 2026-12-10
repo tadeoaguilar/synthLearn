@@ -36,10 +36,17 @@ MidiEvent noteOff(int note, int offset = 0)
     return { MidiEvent::Type::NoteOff, note, 0.0f, offset };
 }
 
+// Most tests use a "gate" envelope: 5 ms in, full sustain, 5 ms out. That
+// keeps notes at a steady, full level to measure, like Step 3's on/off.
+constexpr float kGateMs = 5.0f;
+
 synth::SynthEngine makeEngine(float levelDb = 0.0f)
 {
     synth::SynthEngine engine;
     engine.prepare(kSampleRate, kMaxBlock);
+    engine.setAttackMs(kGateMs);
+    engine.setSustainLevel(1.0f);
+    engine.setReleaseMs(kGateMs);
     engine.setLevelDb(levelDb);
     engine.reset();   // apply the level now, without its 20 ms ramp
     return engine;
@@ -119,7 +126,7 @@ TEST_CASE("Engine: velocity sets the loudness", "[engine][midi]")
     auto soft = makeEngine();
     const auto a = render(loud, 4800, { noteOn(69, 0, 1.0f) });
     const auto b = render(soft, 4800, { noteOn(69, 0, 0.5f) });
-    // Skip the 5 ms fade-in, then compare peaks: square law, 0.5² = 0.25.
+    // Skip the 5 ms attack, then compare peaks: square law, 0.5² = 0.25.
     CHECK_THAT(peak(slice(b, 480, 4320)) / peak(slice(a, 480, 4320)), WithinRel(0.25f, 1e-3f));
 }
 
@@ -211,8 +218,8 @@ TEST_CASE("Engine: all notes off silences everything", "[engine][midi]")
 
 TEST_CASE("Engine: note off fades out instead of clicking", "[engine][smooth]")
 {
-    // Stop a full-scale sine near its peak. Without the 5 ms fade, the output
-    // would jump from ~1 to 0 in one sample.
+    // Stop a full-scale sine near its peak. Without the 5 ms release, the
+    // output would jump from ~1 to 0 in one sample.
     auto engine = makeEngine();
     const int stopAt = 4800 + 27;   // a quarter cycle of 440 Hz ≈ 27 samples: near the peak
     const auto out = render(engine, 9600, { noteOn(69, 0), noteOff(69, stopAt) });
@@ -235,6 +242,43 @@ TEST_CASE("Engine: level changes are smoothed", "[engine][smooth]")
     CHECK(peak(slice(out, 0, 480)) > 0.4f);
     CHECK_THAT(peak(slice(out, 960, 4800 - 960)), WithinRel(synth::dbToGain(-60.0f), 1e-2f));
     CHECK(maxStep(out) < 0.07f);   // no click (sine slope ≈ 0.058)
+}
+
+// --- Envelope -----------------------------------------------------------------------
+
+TEST_CASE("Engine: the envelope decays to the sustain level", "[engine][adsr]")
+{
+    auto engine = makeEngine();
+    engine.setDecayMs(50.0f);
+    engine.setSustainLevel(0.25f);
+    const auto out = render(engine, kSecond, { noteOn(69) });
+
+    CHECK(peak(slice(out, 240, 480)) > 0.9f);                              // just after the attack
+    CHECK_THAT(peak(slice(out, kSecond / 2, 4800)), WithinAbs(0.25, 1e-3)); // sustaining
+}
+
+TEST_CASE("Engine: the release continues after the key is up", "[engine][adsr]")
+{
+    auto engine = makeEngine();
+    engine.setReleaseMs(500.0f);
+    const auto out = render(engine, kSecond, { noteOn(69, 0), noteOff(69, 4800) });
+
+    // 100 ms after the key-up, about a fifth of the way through the release:
+    // well down, but clearly sounding (-80 dB / 5 = about -16 dB).
+    const float level = peak(slice(out, 4800 + 4800, 480));
+    CHECK(level > 0.1f);
+    CHECK(level < 0.2f);
+    CHECK_THAT(peak(slice(out, 4800 + 24001, kSecond - 4800 - 24001)), WithinAbs(0.0, 1e-9));
+}
+
+TEST_CASE("Engine: a fast retrigger doesn't click", "[engine][adsr][smooth]")
+{
+    // Note off, then a new note 10 ms later while the first is still
+    // releasing. The envelope attacks from where it is, never from 0.
+    auto engine = makeEngine();
+    engine.setReleaseMs(300.0f);
+    const auto out = render(engine, 9600, { noteOn(69, 0), noteOff(69, 4800), noteOn(69, 5280) });
+    CHECK(maxStep(out) < 0.07f);   // sine slope ≈ 0.058
 }
 
 // --- Channels and real-time rules ---------------------------------------------
@@ -263,6 +307,10 @@ TEST_CASE("Engine: processBlock with MIDI never allocates", "[engine][realtime]"
     for (int block = 0; block < 100; ++block)
     {
         engine.setLevelDb(block % 2 == 0 ? -6.0f : -12.0f);
+        engine.setAttackMs(block % 2 == 0 ? 5.0f : 50.0f);
+        engine.setDecayMs(block % 3 == 0 ? 100.0f : 200.0f);
+        engine.setSustainLevel(block % 2 == 0 ? 0.5f : 0.7f);
+        engine.setReleaseMs(block % 2 == 0 ? 20.0f : 300.0f);
         engine.processBlock(channels.data(), 2, kMaxBlock, events);
     }
     CHECK(allocations.count() == 0);

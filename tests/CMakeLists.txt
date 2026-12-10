@@ -1,4 +1,5 @@
 add_executable(synth_tests
+    AdsrTests.cpp
     DecibelsTests.cpp
     LinearSmootherTests.cpp
     MidiTests.cpp

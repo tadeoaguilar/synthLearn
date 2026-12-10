@@ -23,6 +23,7 @@ A practical guide to building, testing and hearing synthLab: from the command li
 |---|---|---|
 | `synth_tests` | `build/tests/<Config>/` | Unit tests (Catch2) |
 | `render_sine` | `build/render/<Config>/` | Writes a sine WAV offline (Lesson 01) |
+| `render_adsr` | `build/render/<Config>/` | Renders one note through the engine to show its envelope (Lesson 04) |
 | `synthLab.vst3` | `build/plugin/synthLab_artefacts/<Config>/VST3/`, **copied to** `~/Library/Audio/Plug-Ins/VST3/` | The plugin, VST3 format: loads in Ableton (and most DAWs) |
 | `synthLab.component` | `.../<Config>/AU/`, **copied to** `~/Library/Audio/Plug-Ins/Components/` | The same plugin as an Audio Unit (Ableton, Logic, GarageBand) |
 | `synthLab.app` | `.../<Config>/Standalone/` | The same plugin wrapped in its own small app |
@@ -72,6 +73,9 @@ build/tests/Debug/synth_tests --list-tests        # see every test name and tag
 build/render/Debug/render_sine 440 2 sine.wav     # 440 Hz, 2 s (Lesson 01)
 afplay sine.wav
 python3 tools/plot_wav.py sine.wav && open sine.svg
+
+build/render/Debug/render_adsr 50 200 0.4 400 adsr.wav   # A D S R (Lesson 04)
+python3 tools/plot_wav.py adsr.wav 1200 && open adsr.svg
 ```
 
 ## 4. The Standalone app
@@ -143,12 +147,12 @@ Save this as a test set (*File → Save Live Set As…*) so next time you just o
 | `Z` / `X` | Octave down / up |
 | `C` / `V` | Velocity down / up (in steps of 20) |
 
-  Things to try from Lesson 03: hold `A`, press and release `D` (mono fallback); raise Glide and play overlapping notes; play with different velocities.
+  Things to try from Lesson 03: hold `A`, press and release `D` (mono fallback); raise Glide and play overlapping notes; play with different velocities. From Lesson 04: set Sustain to 0 % and hold a key (pluck); set a long Attack and Release (pad); play a new note during a long release (retrigger, no click).
 - **A clip**: double-click an empty clip slot in Session view to create a MIDI clip, then draw notes in the piano roll (`B` toggles draw mode) and launch it. This makes repeatable tests, e.g. fast notes to check timing.
 
 ### 6.2 See the parameters
 
-Our parameters (`juce::AudioParameterFloat` in `PluginProcessor.cpp`: currently **Level** and **Glide**) are published to the host, which shows them in three places:
+Our parameters (`juce::AudioParameterFloat` in `PluginProcessor.cpp`: currently **Level**, **Glide**, **Attack**, **Decay**, **Sustain** and **Release**) are published to the host, which shows them in three places:
 
 - **The plugin window** (wrench icon): the sliders, labeled with the name and unit from the code (`"Level"`, `"dB"`).
 - **The device in Live's Device View**: click the **unfold triangle** in the device's title bar to see the parameters as Live's own sliders. Live lists a plugin's parameters automatically when it has only a few. For plugins with many, you choose which to show with the **Configure** button.
@@ -171,7 +175,7 @@ Press **⌘M** (MIDI Map Mode), click the Level or Glide slider in the device, t
 
 ### 6.5 Save and reopen
 
-Save the set and reopen it: Level and Glide come back at their saved values. Live asks the plugin for its state (`getStateInformation`) when saving and hands it back (`setStateInformation`) when loading.
+Save the set and reopen it: every parameter comes back at their saved values. Live asks the plugin for its state (`getStateInformation`) when saving and hands it back (`setStateInformation`) when loading.
 
 ### 6.6 Latency and buffer size
 

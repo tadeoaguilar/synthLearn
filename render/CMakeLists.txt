@@ -7,3 +7,6 @@ target_link_libraries(synth_render INTERFACE synth::dsp)
 
 add_executable(render_sine render_sine.cpp)
 target_link_libraries(render_sine PRIVATE synth::render)
+
+add_executable(render_adsr render_adsr.cpp)
+target_link_libraries(render_adsr PRIVATE synth::render)

@@ -53,18 +53,49 @@ TEST_CASE("Voice: glide 0 changes pitch at once", "[voice]")
     CHECK_THAT(v.getCurrentNote(), WithinAbs(67.0, 1e-12));
 }
 
-TEST_CASE("Voice: note off fades out within the declick time", "[voice]")
+TEST_CASE("Voice: note off releases over the release time", "[voice]")
 {
     auto v = makeVoice(0.0);
+    v.setReleaseMs(5.0);
     v.noteOn(69, 1.0f);
     run(v, 1000);
     v.noteOff();
-    CHECK(v.isActive());   // still fading
+    CHECK(v.isActive());   // still releasing
 
-    const int declickSamples = static_cast<int>(synth::MonoVoice::kDeclickMs * kSampleRate / 1000.0);
-    run(v, declickSamples);
+    const int releaseSamples = static_cast<int>(5.0 * kSampleRate / 1000.0);
+    run(v, releaseSamples + 1);
     CHECK_FALSE(v.isActive());
     CHECK_THAT(v.process(), WithinAbs(0.0, 1e-9));
+}
+
+TEST_CASE("Voice: legato notes don't retrigger the envelope", "[voice][adsr]")
+{
+    auto v = makeVoice(0.0);
+    v.setAttackMs(1.0);
+    v.setDecayMs(10.0);
+    v.setSustainLevel(0.5);
+    v.noteOn(60, 1.0f);
+    run(v, 4800);
+    REQUIRE(v.envelope().getStage() == synth::Adsr::Stage::Sustain);
+
+    v.noteOn(64, 1.0f);   // first key still held
+    CHECK(v.envelope().getStage() == synth::Adsr::Stage::Sustain);
+    CHECK_THAT(v.getCurrentNote(), WithinAbs(64.0, 1e-12));
+}
+
+TEST_CASE("Voice: a note during the release retriggers without gliding", "[voice][adsr]")
+{
+    auto v = makeVoice(100.0);   // glide on: but only legato notes glide
+    v.setReleaseMs(500.0);
+    v.noteOn(60, 1.0f);
+    run(v, 4800);
+    v.noteOff();
+    run(v, 480);
+    REQUIRE(v.isActive());       // still releasing
+
+    v.noteOn(67, 1.0f);
+    CHECK(v.envelope().getStage() == synth::Adsr::Stage::Attack);
+    CHECK_THAT(v.getCurrentNote(), WithinAbs(67.0, 1e-12));
 }
 
 TEST_CASE("Voice: silent until a note arrives", "[voice]")

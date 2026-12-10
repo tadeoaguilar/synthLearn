@@ -1,13 +1,15 @@
 #pragma once
 // The top-level sound engine: the one object the plugin talks to.
-// Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md
+// Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md,
+//          docs/lessons/04-adsr-envelope.md
 //
 //   host (Ableton) ──► plugin/ (JUCE AudioProcessor) ──► SynthEngine (pure C++)
 //
 // Step 3: a monophonic synth. MIDI events arrive with a sample offset inside
 // the block; processBlock() renders up to each event, applies it, and
 // continues ("block splitting"), so every note starts on its exact sample
-// whatever the host's buffer size.
+// whatever the host's buffer size. Step 4: each note is shaped by an ADSR
+// envelope inside the voice.
 //
 // Real-time contract (docs/ARCHITECTURE.md §2): processBlock() runs on the
 // host's audio thread. It must not allocate, lock, do I/O or throw.
@@ -57,6 +59,12 @@ public:
     }
 
     void setGlideMs(float ms) noexcept { voice_.setGlideMs(ms); }
+
+    // Envelope. Times in ms; sustain is a level from 0 to 1.
+    void setAttackMs(float ms) noexcept { voice_.setAttackMs(ms); }
+    void setDecayMs(float ms) noexcept { voice_.setDecayMs(ms); }
+    void setSustainLevel(float level) noexcept { voice_.setSustainLevel(level); }
+    void setReleaseMs(float ms) noexcept { voice_.setReleaseMs(ms); }
 
     // --- Audio ---------------------------------------------------------------
     // channels: one pointer per output channel (non-interleaved), see Lesson 02.
@@ -110,13 +118,15 @@ private:
             if (!heldNotes_.remove(ev.note))
                 break;                          // wasn't held: ignore
             if (heldNotes_.empty())
-                voice_.noteOff();               // last key up: fade out
+                voice_.noteOff();               // last key up: release
             else if (wasTop)
                 voice_.glideTo(heldNotes_.top()); // fall back to the previous key
             break;
         }
 
         case MidiEvent::Type::AllNotesOff:
+            // CC 123 means "release every note", not "cut": the envelope's
+            // release still plays. reset() is the hard stop.
             heldNotes_.clear();
             voice_.noteOff();
             break;

@@ -5,6 +5,10 @@ namespace ParamIDs {
 // Never rename one once a Live set uses it.
 inline constexpr const char* level = "level";
 inline constexpr const char* glide = "glide";
+inline constexpr const char* attack = "attack";
+inline constexpr const char* decay = "decay";
+inline constexpr const char* sustain = "sustain";
+inline constexpr const char* release = "release";
 } // namespace ParamIDs
 
 juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createParameterLayout()
@@ -16,6 +20,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createPar
     NormalisableRange<float> glideRange(0.0f, 2000.0f);
     glideRange.setSkewForCentre(200.0f);
 
+    // Envelope times span 1000x (a 1 ms click to a 10 s swell), so they get
+    // the same treatment: skewed so the knob's middle is a musical time.
+    // Below synth::Adsr::kMinTimeMs (1 ms) the engine clamps, so 0 is safe.
+    NormalisableRange<float> attackDecayRange(0.0f, 5000.0f);
+    attackDecayRange.setSkewForCentre(200.0f);
+    NormalisableRange<float> releaseRange(0.0f, 10000.0f);
+    releaseRange.setSkewForCentre(400.0f);
+
+    using Adsr = synth::Adsr;
+    const auto ms = AudioParameterFloatAttributes().withLabel("ms");
+
+    // Version hint 2: these parameters were added in Step 4, after level and
+    // glide (version 1). AU hosts use the hint to keep the order of
+    // existing parameters stable when new ones appear.
     return {
         std::make_unique<AudioParameterFloat>(
             ParameterID{ ParamIDs::level, 1 }, "Level",
@@ -24,8 +42,22 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createPar
             AudioParameterFloatAttributes().withLabel("dB")),
         std::make_unique<AudioParameterFloat>(
             ParameterID{ ParamIDs::glide, 1 }, "Glide",
-            glideRange, 0.0f,
-            AudioParameterFloatAttributes().withLabel("ms")),
+            glideRange, 0.0f, ms),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::attack, 2 }, "Attack",
+            attackDecayRange, static_cast<float>(Adsr::kDefaultAttackMs), ms),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::decay, 2 }, "Decay",
+            attackDecayRange, static_cast<float>(Adsr::kDefaultDecayMs), ms),
+        // Sustain is a level, shown as 0-100 %; the engine takes 0-1.
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::sustain, 2 }, "Sustain",
+            NormalisableRange<float>(0.0f, 100.0f, 0.1f),
+            static_cast<float>(Adsr::kDefaultSustain * 100.0),
+            AudioParameterFloatAttributes().withLabel("%")),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::release, 2 }, "Release",
+            releaseRange, static_cast<float>(Adsr::kDefaultReleaseMs), ms),
     };
 }
 
@@ -36,7 +68,12 @@ SynthLabProcessor::SynthLabProcessor()
 {
     levelDb_ = parameters_.getRawParameterValue(ParamIDs::level);
     glideMs_ = parameters_.getRawParameterValue(ParamIDs::glide);
-    jassert(levelDb_ != nullptr && glideMs_ != nullptr);
+    attackMs_ = parameters_.getRawParameterValue(ParamIDs::attack);
+    decayMs_ = parameters_.getRawParameterValue(ParamIDs::decay);
+    sustainPercent_ = parameters_.getRawParameterValue(ParamIDs::sustain);
+    releaseMs_ = parameters_.getRawParameterValue(ParamIDs::release);
+    jassert(levelDb_ != nullptr && glideMs_ != nullptr && attackMs_ != nullptr
+            && decayMs_ != nullptr && sustainPercent_ != nullptr && releaseMs_ != nullptr);
 
     events_.reserve(kMaxEventsPerBlock);   // the one allocation for MIDI, up front
 }
@@ -48,8 +85,7 @@ void SynthLabProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamp
         << maximumExpectedSamplesPerBlock << " samples per block");
 
     engine_.prepare(sampleRate, maximumExpectedSamplesPerBlock);
-    engine_.setLevelDb(levelDb_->load());
-    engine_.setGlideMs(glideMs_->load());
+    pushParametersToEngine();
     engine_.reset();   // start at the current level, without a ramp from the old one
 }
 
@@ -70,10 +106,8 @@ void SynthLabProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // ---- REAL-TIME AUDIO THREAD: no new/delete, locks, I/O or exceptions ----
     juce::ScopedNoDenormals noDenormals;
 
-    // 1. Parameters: one atomic load each. relaxed is enough: each value is
-    //    independent, we only need to see *a* complete, recent float.
-    engine_.setLevelDb(levelDb_->load(std::memory_order_relaxed));
-    engine_.setGlideMs(glideMs_->load(std::memory_order_relaxed));
+    // 1. Parameters: one atomic load each (see pushParametersToEngine).
+    pushParametersToEngine();
 
     // 2. MIDI: translate JUCE's buffer into our plain event list.
     //    clear() keeps the capacity, and we never push past it, so no allocation.
@@ -92,6 +126,20 @@ void SynthLabProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                          buffer.getNumChannels(),
                          buffer.getNumSamples(),
                          events_);
+}
+
+void SynthLabProcessor::pushParametersToEngine() noexcept
+{
+    // Called from processBlock() (audio thread) and prepareToPlay(). relaxed is enough: each value is
+    // independent, we only need to see *a* complete, recent float. The engine
+    // setters do real work (exp, log) only when a value changed.
+    constexpr auto relaxed = std::memory_order_relaxed;
+    engine_.setLevelDb(levelDb_->load(relaxed));
+    engine_.setGlideMs(glideMs_->load(relaxed));
+    engine_.setAttackMs(attackMs_->load(relaxed));
+    engine_.setDecayMs(decayMs_->load(relaxed));
+    engine_.setSustainLevel(sustainPercent_->load(relaxed) * 0.01f);
+    engine_.setReleaseMs(releaseMs_->load(relaxed));
 }
 
 juce::AudioProcessorEditor* SynthLabProcessor::createEditor()
