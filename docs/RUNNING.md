@@ -26,6 +26,8 @@ A practical guide to building, testing and hearing synthLab: from the command li
 | `render_adsr` | `build/render/<Config>/` | Renders one note through the engine to show its envelope (Lesson 04) |
 | `render_osc` | `build/render/<Config>/` | Writes one oscillator waveform, with or without PolyBLEP (Lesson 05) |
 | `render_chord` | `build/render/<Config>/` | Renders a stereo (supersaw) chord through the polyphonic engine (Lesson 06) |
+| `render_filter` | `build/render/<Config>/` | A filter sweep as a WAV, or a filter's frequency response as CSV (Lesson 07) |
+| `render_mod` | `build/render/<Config>/` | Modulation demos: pluck, wobble, vibrato, random (Lesson 08) |
 | `synthLab.vst3` | `build/plugin/synthLab_artefacts/<Config>/VST3/`, **copied to** `~/Library/Audio/Plug-Ins/VST3/` | The plugin, VST3 format: loads in Ableton (and most DAWs) |
 | `synthLab.component` | `.../<Config>/AU/`, **copied to** `~/Library/Audio/Plug-Ins/Components/` | The same plugin as an Audio Unit (Ableton, Logic, GarageBand) |
 | `synthLab.app` | `.../<Config>/Standalone/` | The same plugin wrapped in its own small app |
@@ -84,6 +86,14 @@ python3 tools/plot_spectrum.py naive.wav 1760 && open naive-spectrum.svg
 
 build/render/Debug/render_chord 7 25 chord.wav          # unison, detune cents (Lesson 06)
 afplay chord.wav
+
+build/render/Debug/render_filter sweep lp12 70 sweep.wav        # type, resonance % (Lesson 07)
+afplay sweep.wav
+build/render/Debug/render_filter response lp12 1000 50 lp.csv   # type, cutoff Hz, resonance %
+python3 tools/plot_response.py lp.csv && open lp.svg
+
+build/render/Debug/render_mod wobble wobble.wav         # pluck|wobble|vibrato|random (Lesson 08)
+afplay wobble.wav
 ```
 
 ## 4. The Standalone app
@@ -155,15 +165,15 @@ Save this as a test set (*File → Save Live Set As…*) so next time you just o
 | `Z` / `X` | Octave down / up |
 | `C` / `V` | Velocity down / up (in steps of 20) |
 
-  Things to try from Lesson 03: hold `A`, press and release `D` (mono fallback); raise Glide and play overlapping notes; play with different velocities. From Lesson 04: set Sustain to 0 % and hold a key (pluck); set a long Attack and Release (pad); play a new note during a long release (retrigger, no click). From Lesson 05: step through the Waveform menu on a low note; turn Anti-aliasing off and play high notes to hear aliasing. From Lesson 06: play chords; set Voices to 1 for the mono synth (legato, glide); try Unison 7, Detune 25 ct with headphones.
+  Things to try from Lesson 03: hold `A`, press and release `D` (mono fallback); raise Glide and play overlapping notes; play with different velocities. From Lesson 04: set Sustain to 0 % and hold a key (pluck); set a long Attack and Release (pad); play a new note during a long release (retrigger, no click). From Lesson 05: step through the Waveform menu on a low note; turn Anti-aliasing off and play high notes to hear aliasing. From Lesson 06: play chords; set Voices to 1 for the mono synth (legato, glide); try Unison 7, Detune 25 ct with headphones. From Lesson 07: on a low saw, turn Cutoff down slowly, then again with Resonance 70 %; compare Key Track 0 % and 100 % on low and high notes; noise through Band-pass for wind. From Lesson 08: Cutoff 150 Hz with Filter Env Amount 80 % for a pluck; Mod 1 = LFO 2 → Cutoff 40 % for a wobble; LFO 1 x Mod Wheel → Pitch 4 % for vibrato on the wheel.
 - **A clip**: double-click an empty clip slot in Session view to create a MIDI clip, then draw notes in the piano roll (`B` toggles draw mode) and launch it. This makes repeatable tests, e.g. fast notes to check timing.
 
 ### 6.2 See the parameters
 
-Our parameters (`juce::AudioParameterFloat` in `PluginProcessor.cpp`: currently **Level**, **Glide**, **Attack**, **Decay**, **Sustain**, **Release**, the choice **Waveform**, the switch **Anti-aliasing**, and from Step 6 **Voices**, **Unison**, **Detune**, **Stereo Spread**, **Osc/Sub/Noise Level**) are published to the host, which shows them in three places:
+Our parameters (`juce::AudioParameterFloat` in `PluginProcessor.cpp`: currently **Level**, **Glide**, **Attack**, **Decay**, **Sustain**, **Release**, the choice **Waveform**, the switch **Anti-aliasing**, from Step 6 **Voices**, **Unison**, **Detune**, **Stereo Spread**, **Osc/Sub/Noise Level**, from Step 7 **Filter Type**, **Cutoff**, **Resonance**, **Key Track**, and from Step 8 **Filter Env Amount**, **Filter Attack/Decay/Sustain/Release**, **LFO 1/2 Rate** and **Shape**, and **Mod 1-4 Source/Destination/Amount**) are published to the host, which shows them in three places:
 
 - **The plugin window** (wrench icon): the sliders, labeled with the name and unit from the code (`"Level"`, `"dB"`).
-- **The device in Live's Device View**: click the **unfold triangle** in the device's title bar to see the parameters as Live's own sliders. Live lists a plugin's parameters automatically when it has only a few. For plugins with many, you choose which to show with the **Configure** button.
+- **The device in Live's Device View**: click the **unfold triangle** in the device's title bar to see the parameters as Live's own sliders. Live lists a plugin's parameters automatically when it has only a few. For plugins with many, you choose which to show with the **Configure** button. synthLab has 40 since Step 8: if one is missing from the list, click **Configure**, then move its slider in the plugin window to add it.
 - **The automation chooser** (next section).
 
 The range (−60 to 0 dB), default (−12 dB) and unit come straight from the `AudioParameterFloat` constructor. **The ID string** (`"level"`) is what Live stores in your set: renaming it breaks saved sets and automation, while renaming the display name (`"Level"`) is harmless.

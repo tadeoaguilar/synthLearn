@@ -16,3 +16,9 @@ target_link_libraries(render_osc PRIVATE synth::render)
 
 add_executable(render_chord render_chord.cpp)
 target_link_libraries(render_chord PRIVATE synth::render)
+
+add_executable(render_filter render_filter.cpp)
+target_link_libraries(render_filter PRIVATE synth::render)
+
+add_executable(render_mod render_mod.cpp)
+target_link_libraries(render_mod PRIVATE synth::render)

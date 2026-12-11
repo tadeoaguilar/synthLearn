@@ -2,7 +2,8 @@
 // The plugin's AudioProcessor: what the host (Ableton) loads and calls.
 // Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md,
 //          docs/lessons/04-adsr-envelope.md, docs/lessons/05-oscillators-polyblep.md,
-//          docs/lessons/06-polyphony-unison.md
+//          docs/lessons/06-polyphony-unison.md, docs/lessons/07-filters.md,
+//          docs/lessons/08-modulation.md
 //
 // This class is deliberately thin. It translates between JUCE's types and our
 // engine (synth::SynthEngine), which does all the sound work and knows
@@ -13,6 +14,7 @@
 #include <synth/engine/SynthEngine.h>
 #include <synth/midi/Midi.h>
 
+#include <array>
 #include <atomic>
 #include <vector>
 
@@ -78,6 +80,27 @@ private:
     std::atomic<float>* oscLevelPercent_ = nullptr;
     std::atomic<float>* subLevelPercent_ = nullptr;
     std::atomic<float>* noiseLevelPercent_ = nullptr;
+    std::atomic<float>* filterMode_ = nullptr;     // choice index, as a float
+    std::atomic<float>* cutoffHz_ = nullptr;
+    std::atomic<float>* resonancePercent_ = nullptr;
+    std::atomic<float>* keyTrackPercent_ = nullptr;
+    std::atomic<float>* filterEnvAmountPercent_ = nullptr;
+    std::atomic<float>* filterEnvAttackMs_ = nullptr;
+    std::atomic<float>* filterEnvDecayMs_ = nullptr;
+    std::atomic<float>* filterEnvSustainPercent_ = nullptr;
+    std::atomic<float>* filterEnvReleaseMs_ = nullptr;
+    std::atomic<float>* lfo1RateHz_ = nullptr;
+    std::atomic<float>* lfo1Shape_ = nullptr;
+    std::atomic<float>* lfo2RateHz_ = nullptr;
+    std::atomic<float>* lfo2Shape_ = nullptr;
+
+    struct ModSlotParams   // one row of the mod matrix
+    {
+        std::atomic<float>* source = nullptr;
+        std::atomic<float>* destination = nullptr;
+        std::atomic<float>* amountPercent = nullptr;
+    };
+    std::array<ModSlotParams, static_cast<std::size_t>(synth::SynthEngine::kNumUserModSlots)> modSlots_{};
 
     std::vector<synth::MidiEvent> events_;   // capacity reserved in the constructor
     synth::SynthEngine engine_;

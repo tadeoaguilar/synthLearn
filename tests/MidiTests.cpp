@@ -82,10 +82,19 @@ TEST_CASE("MIDI: all notes off / all sound off", "[midi]")
     }
 }
 
+TEST_CASE("MIDI: controller 1 is the mod wheel", "[midi][mod]")
+{
+    const auto ev = parse({ 0xB0, 1, 127 }, 9);
+    REQUIRE(ev.has_value());
+    CHECK(ev->type == MidiEvent::Type::ModWheel);
+    CHECK_THAT(ev->value, WithinAbs(1.0, 1e-7));
+    CHECK(ev->sampleOffset == 9);
+}
+
 TEST_CASE("MIDI: messages we don't use are ignored", "[midi]")
 {
     CHECK_FALSE(parse({ 0xE0, 0, 64 }).has_value());   // pitch bend (later idea)
-    CHECK_FALSE(parse({ 0xB0, 1, 64 }).has_value());   // mod wheel (Step 8)
+    CHECK_FALSE(parse({ 0xB0, 7, 64 }).has_value());   // channel volume
     const std::uint8_t clock = 0xF8;                     // 1-byte timing clock
     CHECK_FALSE(synth::parseMidi(&clock, 1, 0).has_value());
     CHECK_FALSE(synth::parseMidi(nullptr, 3, 0).has_value());

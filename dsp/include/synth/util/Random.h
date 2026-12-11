@@ -50,4 +50,19 @@ private:
     std::uint32_t state_ = 0x9E3779B9u;
 };
 
+// Random access instead of a sequence: "random number `index`" of stream
+// `seed`, in [-1, 1). A hash (the MurmurHash3 finalizer) scrambles the index, so
+// the same inputs always give the same number and nothing is stored. Used by
+// the LFO's sample & hold (Lesson 08).
+[[nodiscard]] inline double hashBipolar(std::uint32_t seed, std::uint32_t index) noexcept
+{
+    std::uint32_t h = seed ^ (index * 0x9E3779B9u);
+    h ^= h >> 16;
+    h *= 0x85EBCA6Bu;
+    h ^= h >> 13;
+    h *= 0xC2B2AE35u;
+    h ^= h >> 16;
+    return static_cast<double>(h) / 2147483648.0 - 1.0;   // / 2^31
+}
+
 } // namespace synth

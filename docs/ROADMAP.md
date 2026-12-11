@@ -35,8 +35,8 @@ Later ideas: wavetable oscillators, ladder filter, FM, MPE, microtuning.
 - [x] Step 4: `Adsr` (exponential segments, explicit FSM, retrigger from current level, rates not times), `MonoVoice` legato vs retrigger, Attack/Decay/Sustain/Release parameters, `render_adsr`, lesson 04
 - [x] Step 5: `Oscillator` (sine, saw, square, triangle; PolyBLEP + PolyBLAMP), `fft` + spectrum/aliasing tests, Waveform and Anti-aliasing parameters, `render_osc`, `tools/plot_spectrum.py`, lesson 05
 - [x] Step 6: 16-voice pool in `SynthEngine` (allocation, stealing, mono mode at Voices = 1), `Voice` with unison (detune, equal-power stereo spread, random phases), sub oscillator, white noise (`XorShift32`), stereo output, Voices/Unison/Detune/Spread/mixer parameters, `render_chord`, lesson 06
-- [ ] Step 7
-- [ ] Step 8
+- [x] Step 7: `OnePole` and `Svf` (TPT / zero-delay feedback, prewarped bilinear transform), multimode `Filter` (LP 12, LP 6, HP 12, BP, notch) with `filterResponse()` theory, per-voice filter with key tracking and cutoff smoothing in semitones, Filter Type/Cutoff/Resonance/Key Track parameters, `render_filter` (sweep, response), `tools/plot_response.py`, lesson 07
+- [x] Step 8: filter envelope, `Lfo` (5 shapes; LFO 1 per voice, LFO 2 global), `ModMatrix` (4 free slots; sources: envelope, LFOs, velocity, key, mod wheel; destinations: pitch, cutoff, resonance, level), control-rate ticks every 16 samples, MIDI mod wheel, 21 parameters, `render_mod`, lesson 08
 - [ ] Step 9
 - [ ] Step 10
 - [ ] Step 11

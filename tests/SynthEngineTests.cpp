@@ -442,6 +442,86 @@ TEST_CASE("Engine: every channel gets the same signal", "[engine]")
     CHECK(peak(left) > 0.0f);
 }
 
+// --- Filter ----------------------------------------------------------------------
+
+TEST_CASE("Engine: a low cutoff darkens the sound", "[engine][filter]")
+{
+    auto open = makeEngine();
+    auto dark = makeEngine();
+    for (auto* e : { &open, &dark })
+        e->setWaveform(synth::Waveform::Saw);
+    dark.setFilterCutoffHz(300.0f);
+    dark.reset();   // apply now, without the 20 ms glide from 20 kHz
+
+    const auto a = render(open, 9600, { noteOn(45) });   // A2, 110 Hz
+    const auto b = render(dark, 9600, { noteOn(45) });
+    // Same pitch, but the high harmonics are gone, and with them the saw's
+    // sharp edge (a jump needs high frequencies): the wave is rounded off.
+    CHECK(countUpwardZeroCrossings(slice(b, 4800, 4800)) == countUpwardZeroCrossings(slice(a, 4800, 4800)));
+    CHECK(maxStep(slice(b, 4800, 4800)) < 0.05f * maxStep(slice(a, 4800, 4800)));
+}
+
+TEST_CASE("Engine: the default filter leaves a sine untouched", "[engine][filter]")
+{
+    // Wide open (20 kHz, no resonance): a 440 Hz sine loses less than 0.001 dB.
+    auto engine = makeEngine();
+    const auto out = render(engine, 9600, { noteOn(69) });
+    CHECK_THAT(peak(slice(out, 4800, 4800)), WithinAbs(1.0, 1e-4));
+}
+
+// --- Modulation --------------------------------------------------------------------
+
+TEST_CASE("Engine: modulation doesn't depend on the block size", "[engine][mod][timing]")
+{
+    // Control ticks are counted in samples, not blocks, and the global LFO is
+    // read at each tick's own time: any block size gives the same audio.
+    const auto play = [](const std::vector<int>& blockSizes) {
+        auto engine = makeEngine(-12.0f);
+        engine.setWaveform(synth::Waveform::Saw);
+        engine.setFilterCutoffHz(400.0f);
+        engine.setFilterEnvAmount(0.5f);
+        engine.setLfo1RateHz(6.0f);
+        engine.setLfo2RateHz(3.0f);
+        engine.setModSlot(0, synth::ModSource::Lfo1ByWheel, synth::ModDestination::Pitch, 0.1f);
+        engine.setModSlot(1, synth::ModSource::Lfo2, synth::ModDestination::Cutoff, 0.3f);
+        engine.setModSlot(2, synth::ModSource::Lfo2, synth::ModDestination::Level, 0.5f);
+        MidiEvent wheel;
+        wheel.type = MidiEvent::Type::ModWheel;
+        wheel.value = 0.7f;
+        wheel.sampleOffset = 1234;
+        return render(engine, 24000, { noteOn(45, 10), wheel, noteOn(52, 5003), noteOff(45, 15001) }, blockSizes);
+    };
+    checkSameSignal(play({ 512 }), play({ 1, 37, 256, 5, 480 }));
+}
+
+TEST_CASE("Engine: LFO 2 is shared, LFO 1 belongs to each note", "[engine][mod][lfo]")
+{
+    const auto ratio = [](synth::ModSource source) {
+        auto engine = makeEngine();
+        engine.setLfo1RateHz(1.0f);
+        engine.setLfo2RateHz(1.0f);
+        engine.setModSlot(0, source, synth::ModDestination::Pitch, 1.0f);
+        // The same two notes an octave apart, the second a quarter cycle later.
+        (void)render(engine, 24000, { noteOn(57, 0), noteOn(69, 12000) });
+        return engine.voice(1).getOscillatorFrequency(0) / engine.voice(0).getOscillatorFrequency(0);
+    };
+    CHECK_THAT(ratio(synth::ModSource::Lfo2), WithinRel(2.0, 1e-2));   // moving together
+    CHECK(ratio(synth::ModSource::Lfo1) > 3.5);   // half a cycle in vs a quarter: 2 x 2
+}
+
+TEST_CASE("Engine: the mod wheel reaches every voice", "[engine][mod][midi]")
+{
+    auto engine = makeEngine();
+    engine.setModSlot(0, synth::ModSource::ModWheel, synth::ModDestination::Pitch, 1.0f);
+    MidiEvent wheel;
+    wheel.type = MidiEvent::Type::ModWheel;
+    wheel.value = 1.0f;
+    wheel.sampleOffset = 1000;
+    (void)render(engine, 9600, { noteOn(57, 0), wheel, noteOn(69, 5000) });
+    CHECK_THAT(engine.voice(0).getOscillatorFrequency(0), WithinRel(440.0, 1e-6));   // held through it
+    CHECK_THAT(engine.voice(1).getOscillatorFrequency(0), WithinRel(880.0, 1e-6));   // started after it
+}
+
 TEST_CASE("Engine: processBlock with MIDI never allocates", "[engine][realtime]")
 {
     auto engine = makeEngine();
@@ -469,6 +549,14 @@ TEST_CASE("Engine: processBlock with MIDI never allocates", "[engine][realtime]"
         engine.setReleaseMs(block % 2 == 0 ? 20.0f : 300.0f);
         engine.setUnisonDetuneCents(block % 2 == 0 ? 10.0f : 30.0f);
         engine.setStereoSpread(block % 2 == 0 ? 0.5f : 1.0f);
+        engine.setFilterMode(block % 2 == 0 ? synth::FilterMode::LowPass12 : synth::FilterMode::LowPass6);
+        engine.setFilterCutoffHz(block % 2 == 0 ? 500.0f : 5000.0f);
+        engine.setFilterResonance(block % 2 == 0 ? 0.2f : 0.9f);
+        engine.setFilterKeyTrack(block % 2 == 0 ? 0.0f : 1.0f);
+        engine.setFilterEnvAmount(block % 2 == 0 ? 0.5f : -0.5f);
+        engine.setLfo2RateHz(block % 2 == 0 ? 3.0f : 6.0f);
+        engine.setLfo2Shape(synth::LfoShape::SampleHold);
+        engine.setModSlot(block % 4, synth::ModSource::Lfo2, synth::ModDestination::Pitch, 0.1f);
         engine.processBlock(channels.data(), 2, kMaxBlock, events);
     }
     CHECK(allocations.count() == 0);

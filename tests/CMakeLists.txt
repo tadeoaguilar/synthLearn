@@ -2,8 +2,11 @@ add_executable(synth_tests
     AdsrTests.cpp
     DecibelsTests.cpp
     FftTests.cpp
+    FilterTests.cpp
+    LfoTests.cpp
     LinearSmootherTests.cpp
     MidiTests.cpp
+    ModMatrixTests.cpp
     NoiseTests.cpp
     NoteStackTests.cpp
     OscillatorTests.cpp

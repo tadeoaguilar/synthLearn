@@ -7,6 +7,7 @@
 //
 //   0x9n note velocity   note on   (velocity 0 means note OFF: running-status trick)
 //   0x8n note velocity   note off
+//   0xBn 1    value      mod wheel (controller 1, Lesson 08)
 //   0xBn 123  0          "all notes off" (a controller message)
 //   0xBn 120  0          "all sound off"
 //
@@ -20,12 +21,13 @@ namespace synth {
 
 struct MidiEvent
 {
-    enum class Type : std::uint8_t { NoteOn, NoteOff, AllNotesOff };
+    enum class Type : std::uint8_t { NoteOn, NoteOff, AllNotesOff, ModWheel };
 
     Type type = Type::NoteOn;
     int note = 0;            // 0-127; 60 = middle C, 69 = A4
     float velocity = 0.0f;   // 0-1 (the 7-bit value / 127)
     int sampleOffset = 0;    // when, in samples from the start of the current block
+    float value = 0.0f;      // ModWheel: its position, 0-1
 };
 
 // Decode one raw MIDI message. Returns std::nullopt for messages we don't use
@@ -54,6 +56,12 @@ struct MidiEvent
         ev.type = MidiEvent::Type::NoteOff;
         return ev;
     case 0xB0:
+        if (d1 == 1)
+        {
+            ev.type = MidiEvent::Type::ModWheel;
+            ev.value = static_cast<float>(d2) / 127.0f;
+            return ev;
+        }
         if (d1 == 120 || d1 == 123)
         {
             ev.type = MidiEvent::Type::AllNotesOff;
@@ -75,6 +83,13 @@ struct MidiEvent
 [[nodiscard]] inline double midiNoteToHz(double note, double a4Hz = 440.0) noexcept
 {
     return a4Hz * std::exp2((note - 69.0) / 12.0);
+}
+
+// The inverse: frequency -> (fractional) note number. Lets a frequency, such
+// as a filter cutoff, be smoothed and offset in semitones (Lesson 07).
+[[nodiscard]] inline double hzToMidiNote(double hz, double a4Hz = 440.0) noexcept
+{
+    return 69.0 + 12.0 * std::log2(hz / a4Hz);
 }
 
 // A pitch offset in cents (1/100 of a semitone) as a frequency ratio:

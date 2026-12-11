@@ -2,7 +2,8 @@
 // The top-level sound engine: the one object the plugin talks to.
 // Lessons: docs/lessons/02-plugin-skeleton.md, docs/lessons/03-midi-mono-voice.md,
 //          docs/lessons/04-adsr-envelope.md, docs/lessons/05-oscillators-polyblep.md,
-//          docs/lessons/06-polyphony-unison.md
+//          docs/lessons/06-polyphony-unison.md, docs/lessons/07-filters.md,
+//          docs/lessons/08-modulation.md
 //
 //   host (Ableton) ──► plugin/ (JUCE AudioProcessor) ──► SynthEngine (pure C++)
 //
@@ -51,6 +52,7 @@ public:
             voices_[i].setSeed(static_cast<std::uint32_t>(0x5EED0000u + i));
             voices_[i].prepare(sampleRate, maxBlockSize);
         }
+        lfo2_.prepare(sampleRate);
         level_.prepare(sampleRate, kLevelSmoothingMs);
         // The only allocation: room to mix one block in stereo.
         const auto size = static_cast<std::size_t>(std::max(maxBlockSize, 1));
@@ -64,6 +66,7 @@ public:
     {
         for (auto& v : voices_)
             v.reset();
+        lfo2_.reset();
         heldNotes_.clear();
         noteCounter_ = 0;
         level_.setCurrentAndTarget(dbToGain(levelDb_));
@@ -105,11 +108,42 @@ public:
     void setSubLevel(float level) noexcept { forEachVoice([=](Voice& v) { v.setSubLevel(level); }); }
     void setNoiseLevel(float level) noexcept { forEachVoice([=](Voice& v) { v.setNoiseLevel(level); }); }
 
+    // Filter (one per voice). Cutoff in Hz; resonance and key tracking 0-1.
+    void setFilterMode(FilterMode mode) noexcept { forEachVoice([=](Voice& v) { v.setFilterMode(mode); }); }
+    void setFilterCutoffHz(float hz) noexcept { forEachVoice([=](Voice& v) { v.setFilterCutoffHz(hz); }); }
+    void setFilterResonance(float r) noexcept { forEachVoice([=](Voice& v) { v.setFilterResonance(r); }); }
+    void setFilterKeyTrack(float amount) noexcept { forEachVoice([=](Voice& v) { v.setFilterKeyTrack(amount); }); }
+
     // Envelope. Times in ms; sustain is a level from 0 to 1.
     void setAttackMs(float ms) noexcept { forEachVoice([=](Voice& v) { v.setAttackMs(ms); }); }
     void setDecayMs(float ms) noexcept { forEachVoice([=](Voice& v) { v.setDecayMs(ms); }); }
     void setSustainLevel(float level) noexcept { forEachVoice([=](Voice& v) { v.setSustainLevel(level); }); }
     void setReleaseMs(float ms) noexcept { forEachVoice([=](Voice& v) { v.setReleaseMs(ms); }); }
+
+    // Modulation. Filter envelope: like the amplitude envelope; its amount
+    // (-1 to 1, 1 = five octaves up) is the matrix's built-in slot 0.
+    void setFilterEnvAttackMs(float ms) noexcept { forEachVoice([=](Voice& v) { v.setFilterEnvAttackMs(ms); }); }
+    void setFilterEnvDecayMs(float ms) noexcept { forEachVoice([=](Voice& v) { v.setFilterEnvDecayMs(ms); }); }
+    void setFilterEnvSustainLevel(float s) noexcept { forEachVoice([=](Voice& v) { v.setFilterEnvSustainLevel(s); }); }
+    void setFilterEnvReleaseMs(float ms) noexcept { forEachVoice([=](Voice& v) { v.setFilterEnvReleaseMs(ms); }); }
+    void setFilterEnvAmount(float amount) noexcept
+    {
+        forEachVoice([=](Voice& v) { v.setModSlot(0, ModSource::FilterEnv, ModDestination::Cutoff, amount); });
+    }
+
+    // LFO 1: one per voice, restarting with each note. LFO 2: one for the
+    // whole synth, always running, so all voices move together.
+    void setLfo1RateHz(float hz) noexcept { forEachVoice([=](Voice& v) { v.setLfo1RateHz(hz); }); }
+    void setLfo1Shape(LfoShape shape) noexcept { forEachVoice([=](Voice& v) { v.setLfo1Shape(shape); }); }
+    void setLfo2RateHz(float hz) noexcept { lfo2_.setRateHz(hz); }
+    void setLfo2Shape(LfoShape shape) noexcept { lfo2_.setShape(shape); }
+
+    // The free routes, slot 0 to kNumUserModSlots - 1. amount: -1 to 1.
+    static constexpr int kNumUserModSlots = ModMatrix::kNumSlots - 1;
+    void setModSlot(int slot, ModSource source, ModDestination destination, float amount) noexcept
+    {
+        forEachVoice([=](Voice& v) { v.setModSlot(slot + 1, source, destination, amount); });
+    }
 
     // --- Audio ---------------------------------------------------------------
     // channels: one pointer per output channel (non-interleaved), see Lesson 02.
@@ -183,7 +217,8 @@ private:
             // hot in registers and cache, and silent voices cost nothing.
             for (auto& v : voices_)
                 if (v.isActive())
-                    v.renderAdd(left, right, n);
+                    v.renderAdd(left, right, n, lfo2_);
+            lfo2_.advance(n);   // only now: every voice read the same stretch of it
 
             for (int i = 0; i < n; ++i)
             {
@@ -240,6 +275,10 @@ private:
             heldNotes_.clear();
             for (auto& v : voices_)
                 v.release();
+            break;
+
+        case MidiEvent::Type::ModWheel:
+            forEachVoice([&](Voice& v) { v.setModWheel(ev.value); });
             break;
         }
     }
@@ -310,6 +349,8 @@ private:
     int unison_ = 1;
     float detuneCents_ = static_cast<float>(Voice::kDefaultDetuneCents);
     float spread_ = static_cast<float>(Voice::kDefaultSpread);
+
+    Lfo lfo2_;
 
     LinearSmoother<float> level_;
     float levelDb_ = kDefaultLevelDb;
