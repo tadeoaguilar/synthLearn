@@ -179,13 +179,14 @@ TEST_CASE("Engine: out-of-range event offsets are clamped, not trusted", "[engin
     CHECK(peak(left) > 0.0f);
 }
 
-// --- Mono note priority --------------------------------------------------------
+// --- Mono mode (polyphony 1): note priority --------------------------------------------------------
 
-TEST_CASE("Engine: last-note priority, falling back when released", "[engine][midi]")
+TEST_CASE("Engine: last-note priority, falling back when released", "[engine][midi][mono]")
 {
     // Hold A3 (220 Hz), press A4 (440 Hz) one second later, release A4 after
     // another second: back to A3, without a new attack.
     auto engine = makeEngine();
+    engine.setPolyphony(1);
     const auto out = render(engine, 3 * kSecond,
                             { noteOn(57, 0), noteOn(69, kSecond), noteOff(69, 2 * kSecond) });
 
@@ -194,9 +195,10 @@ TEST_CASE("Engine: last-note priority, falling back when released", "[engine][mi
     CHECK(std::abs(countUpwardZeroCrossings(slice(out, 2 * kSecond, kSecond)) - 220) <= 1);
 }
 
-TEST_CASE("Engine: releasing an older key doesn't change the pitch", "[engine][midi]")
+TEST_CASE("Engine: releasing an older key doesn't change the pitch", "[engine][midi][mono]")
 {
     auto engine = makeEngine();
+    engine.setPolyphony(1);
     const auto out = render(engine, 2 * kSecond,
                             { noteOn(57, 0), noteOn(69, 10), noteOff(57, kSecond) });
     CHECK(std::abs(countUpwardZeroCrossings(slice(out, kSecond, kSecond)) - 440) <= 1);
@@ -301,6 +303,132 @@ TEST_CASE("Engine: the waveform parameter changes the harmonics", "[engine][osc]
     CHECK(secondHarmonicDb(synth::Waveform::Saw) > -12.0);   // (2/pi)/2: about -10 dB
 }
 
+// --- Polyphony ---------------------------------------------------------------------
+
+TEST_CASE("Engine: a chord plays one voice per note", "[engine][poly]")
+{
+    auto engine = makeEngine();
+    (void)render(engine, 4800, { noteOn(60), noteOn(64), noteOn(67) });
+    CHECK(engine.activeVoiceCount() == 3);
+}
+
+TEST_CASE("Engine: note off releases only its own note", "[engine][poly]")
+{
+    auto engine = makeEngine();
+    (void)render(engine, 4800, { noteOn(60), noteOn(64), noteOn(67), noteOff(64, 2400) });
+    CHECK(engine.activeVoiceCount() == 2);   // 5 ms release long over
+    for (int i = 0; i < synth::SynthEngine::kMaxVoices; ++i)
+        if (engine.voice(i).isActive())
+            CHECK(engine.voice(i).getNote() != 64);
+}
+
+TEST_CASE("Engine: the same note twice reuses its voice", "[engine][poly]")
+{
+    auto engine = makeEngine();
+    (void)render(engine, 4800, { noteOn(60, 0), noteOn(60, 2400) });
+    CHECK(engine.activeVoiceCount() == 1);
+}
+
+TEST_CASE("Engine: a chord sounds both pitches", "[engine][poly]")
+{
+    // A3 + A4 (220 + 440 Hz): the spectrum has both, at the same level.
+    auto engine = makeEngine();
+    const auto out = render(engine, 9600 + 8192, { noteOn(57), noteOn(69) });
+    const auto db = synth::test::magnitudeDb(slice(out, 9600, 8192));
+    const auto loudestNear = [&](double hz) {
+        const auto bin = static_cast<std::ptrdiff_t>(hz / kSampleRate * 8192.0);
+        return *std::max_element(db.begin() + bin - 3, db.begin() + bin + 4);
+    };
+    CHECK_THAT(loudestNear(220.0), WithinAbs(loudestNear(440.0), 1.5));
+    CHECK(loudestNear(220.0) > -6.0);
+}
+
+TEST_CASE("Engine: at the polyphony limit, the oldest held note is stolen", "[engine][poly][steal]")
+{
+    auto engine = makeEngine();
+    engine.setPolyphony(2);
+    (void)render(engine, 4800, { noteOn(60, 0), noteOn(64, 100), noteOn(67, 200) });
+
+    CHECK(engine.activeVoiceCount() == 2);
+    std::vector<int> notes;
+    for (int i = 0; i < 2; ++i)
+        notes.push_back(engine.voice(i).getNote());
+    std::sort(notes.begin(), notes.end());
+    CHECK(notes == std::vector<int>{ 64, 67 });   // 60, the oldest, was stolen
+}
+
+TEST_CASE("Engine: a releasing voice is stolen before a held one", "[engine][poly][steal]")
+{
+    auto engine = makeEngine();
+    engine.setPolyphony(2);
+    engine.setReleaseMs(2000.0f);
+    (void)render(engine, 9600, { noteOn(60, 0), noteOn(64, 100), noteOff(64, 4800),
+                                 noteOn(67, 9000) });
+    // 60 is older, but still held; 64 was released, so 67 takes its voice.
+    std::vector<int> notes{ engine.voice(0).getNote(), engine.voice(1).getNote() };
+    std::sort(notes.begin(), notes.end());
+    CHECK(notes == std::vector<int>{ 60, 67 });
+}
+
+TEST_CASE("Engine: stealing a voice doesn't click", "[engine][poly][steal][smooth]")
+{
+    // The stolen voice keeps its phase and envelope level (like a retrigger,
+    // Lesson 04), so the waveform bends but never jumps.
+    auto engine = makeEngine();
+    engine.setPolyphony(2);
+    const auto out = render(engine, 9600, { noteOn(57, 0), noteOn(60, 100), noteOn(64, 4800) });
+    // Two full-scale sines at most 330 + 262 Hz: slope <= 2*pi*(330+262)/48000 ≈ 0.078.
+    CHECK(maxStep(out) < 0.09f);
+}
+
+TEST_CASE("Engine: lowering the polyphony releases the extra voices", "[engine][poly]")
+{
+    auto engine = makeEngine();
+    (void)render(engine, 4800, { noteOn(60), noteOn(64), noteOn(67) });
+    engine.setPolyphony(1);
+    (void)render(engine, 4800);
+    CHECK(engine.activeVoiceCount() == 1);
+}
+
+// --- Stereo -------------------------------------------------------------------------
+
+TEST_CASE("Engine: unison spread makes the channels differ", "[engine][unison]")
+{
+    auto engine = makeEngine();
+    engine.setUnisonVoices(3);
+    engine.setUnisonDetuneCents(30.0f);
+    engine.setStereoSpread(1.0f);
+    std::vector<float> left(kMaxBlock), right(kMaxBlock);
+    std::array<float*, 2> channels{ left.data(), right.data() };
+    const std::array<MidiEvent, 1> events{ noteOn(69) };
+    for (int block = 0; block < 20; ++block)
+        engine.processBlock(channels.data(), 2, kMaxBlock, block == 0 ? std::span(events) : std::span<const MidiEvent>{});
+
+    float maxDiff = 0.0f;
+    for (int i = 0; i < kMaxBlock; ++i)
+        maxDiff = std::max(maxDiff, std::abs(left[static_cast<std::size_t>(i)] - right[static_cast<std::size_t>(i)]));
+    CHECK(maxDiff > 0.1f);
+}
+
+TEST_CASE("Engine: a mono output gets the average of left and right", "[engine]")
+{
+    auto stereo = makeEngine();
+    auto mono = makeEngine();
+    for (auto* e : { &stereo, &mono })
+    {
+        e->setUnisonVoices(2);
+        e->setStereoSpread(1.0f);
+    }
+    std::vector<float> left(kMaxBlock), right(kMaxBlock), single(kMaxBlock);
+    std::array<float*, 2> two{ left.data(), right.data() };
+    std::array<float*, 1> one{ single.data() };
+    const std::array<MidiEvent, 1> events{ noteOn(69) };
+    stereo.processBlock(two.data(), 2, kMaxBlock, events);
+    mono.processBlock(one.data(), 1, kMaxBlock, events);
+    for (std::size_t i = 0; i < single.size(); ++i)
+        CHECK_THAT(single[i], WithinAbs(0.5f * (left[i] + right[i]), 1e-6));
+}
+
 // --- Channels and real-time rules ---------------------------------------------
 
 TEST_CASE("Engine: every channel gets the same signal", "[engine]")
@@ -319,9 +447,17 @@ TEST_CASE("Engine: processBlock with MIDI never allocates", "[engine][realtime]"
     auto engine = makeEngine();
     std::vector<float> left(kMaxBlock), right(kMaxBlock);
     std::array<float*, 2> channels{ left.data(), right.data() };
-    const std::array<MidiEvent, 4> events{ noteOn(60, 0), noteOn(64, 100), noteOff(64, 200),
-                                           noteOff(60, 300) };
+    // A busy block: a 5-note chord with only 3 voices (two steals), unison 7,
+    // sub and noise, then releases.
+    const std::array<MidiEvent, 9> events{ noteOn(60, 0), noteOn(64, 50), noteOn(67, 100),
+                                           noteOn(71, 150), noteOn(74, 200), noteOff(60, 300),
+                                           noteOff(64, 310), noteOff(67, 320), noteOff(71, 330) };
     engine.setGlideMs(50.0f);
+    engine.setPolyphony(3);
+    engine.setUnisonVoices(7);
+    engine.setSubLevel(0.5f);
+    engine.setNoiseLevel(0.2f);
+    engine.setWaveform(synth::Waveform::Saw);
 
     synth::test::AllocationCounter allocations;
     for (int block = 0; block < 100; ++block)
@@ -331,6 +467,8 @@ TEST_CASE("Engine: processBlock with MIDI never allocates", "[engine][realtime]"
         engine.setDecayMs(block % 3 == 0 ? 100.0f : 200.0f);
         engine.setSustainLevel(block % 2 == 0 ? 0.5f : 0.7f);
         engine.setReleaseMs(block % 2 == 0 ? 20.0f : 300.0f);
+        engine.setUnisonDetuneCents(block % 2 == 0 ? 10.0f : 30.0f);
+        engine.setStereoSpread(block % 2 == 0 ? 0.5f : 1.0f);
         engine.processBlock(channels.data(), 2, kMaxBlock, events);
     }
     CHECK(allocations.count() == 0);

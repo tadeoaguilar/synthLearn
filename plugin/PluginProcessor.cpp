@@ -14,6 +14,13 @@ inline constexpr const char* sustain = "sustain";
 inline constexpr const char* release = "release";
 inline constexpr const char* waveform = "waveform";
 inline constexpr const char* antiAliasing = "antialias";
+inline constexpr const char* polyphony = "polyphony";
+inline constexpr const char* unison = "unison";
+inline constexpr const char* detune = "detune";
+inline constexpr const char* spread = "spread";
+inline constexpr const char* oscLevel = "osc_level";
+inline constexpr const char* subLevel = "sub_level";
+inline constexpr const char* noiseLevel = "noise_level";
 } // namespace ParamIDs
 
 juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createParameterLayout()
@@ -35,6 +42,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createPar
 
     using Adsr = synth::Adsr;
     const auto ms = AudioParameterFloatAttributes().withLabel("ms");
+    const NormalisableRange<float> percentRange(0.0f, 100.0f, 0.1f);
+    const auto percent = AudioParameterFloatAttributes().withLabel("%");
 
     // Version hint 2: these parameters were added in Step 4, after level and
     // glide (version 1). AU hosts use the hint to keep the order of
@@ -74,6 +83,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthLabProcessor::createPar
         // A learning switch: turn PolyBLEP off to *hear* aliasing.
         std::make_unique<AudioParameterBool>(
             ParameterID{ ParamIDs::antiAliasing, 3 }, "Anti-aliasing", true),
+
+        // Step 6 (version hint 4): voices, unison and the mixer.
+        // AudioParameterInt: whole numbers only; the host shows a stepped control.
+        std::make_unique<AudioParameterInt>(
+            ParameterID{ ParamIDs::polyphony, 4 }, "Voices",
+            1, synth::SynthEngine::kMaxVoices, synth::SynthEngine::kDefaultPolyphony),
+        std::make_unique<AudioParameterInt>(
+            ParameterID{ ParamIDs::unison, 4 }, "Unison", 1, synth::Voice::kMaxUnison, 1),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::detune, 4 }, "Detune",
+            NormalisableRange<float>(0.0f, 100.0f, 0.1f),
+            static_cast<float>(synth::Voice::kDefaultDetuneCents),
+            AudioParameterFloatAttributes().withLabel("ct")),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::spread, 4 }, "Stereo Spread",
+            percentRange, static_cast<float>(synth::Voice::kDefaultSpread * 100.0), percent),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::oscLevel, 4 }, "Osc Level", percentRange, 100.0f, percent),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::subLevel, 4 }, "Sub Level", percentRange, 0.0f, percent),
+        std::make_unique<AudioParameterFloat>(
+            ParameterID{ ParamIDs::noiseLevel, 4 }, "Noise Level", percentRange, 0.0f, percent),
     };
 }
 
@@ -90,9 +121,20 @@ SynthLabProcessor::SynthLabProcessor()
     releaseMs_ = parameters_.getRawParameterValue(ParamIDs::release);
     waveform_ = parameters_.getRawParameterValue(ParamIDs::waveform);
     antiAliasing_ = parameters_.getRawParameterValue(ParamIDs::antiAliasing);
-    jassert(levelDb_ != nullptr && glideMs_ != nullptr && attackMs_ != nullptr
-            && decayMs_ != nullptr && sustainPercent_ != nullptr && releaseMs_ != nullptr
-            && waveform_ != nullptr && antiAliasing_ != nullptr);
+    polyphony_ = parameters_.getRawParameterValue(ParamIDs::polyphony);
+    unison_ = parameters_.getRawParameterValue(ParamIDs::unison);
+    detuneCents_ = parameters_.getRawParameterValue(ParamIDs::detune);
+    spreadPercent_ = parameters_.getRawParameterValue(ParamIDs::spread);
+    oscLevelPercent_ = parameters_.getRawParameterValue(ParamIDs::oscLevel);
+    subLevelPercent_ = parameters_.getRawParameterValue(ParamIDs::subLevel);
+    noiseLevelPercent_ = parameters_.getRawParameterValue(ParamIDs::noiseLevel);
+    for (const auto* p : { levelDb_, glideMs_, attackMs_, decayMs_, sustainPercent_, releaseMs_,
+                           waveform_, antiAliasing_, polyphony_, unison_, detuneCents_,
+                           spreadPercent_, oscLevelPercent_, subLevelPercent_, noiseLevelPercent_ })
+    {
+        jassert(p != nullptr);   // a typo in an ID would give nullptr
+        juce::ignoreUnused(p);   // jassert compiles to nothing in Release
+    }
 
     events_.reserve(kMaxEventsPerBlock);   // the one allocation for MIDI, up front
 }
@@ -166,6 +208,14 @@ void SynthLabProcessor::pushParametersToEngine() noexcept
     const int waveIndex = std::clamp(static_cast<int>(std::lround(waveform_->load(relaxed))), 0, 3);
     engine_.setWaveform(static_cast<synth::Waveform>(waveIndex));
     engine_.setAntiAliasing(antiAliasing_->load(relaxed) >= 0.5f);
+
+    engine_.setPolyphony(static_cast<int>(std::lround(polyphony_->load(relaxed))));
+    engine_.setUnisonVoices(static_cast<int>(std::lround(unison_->load(relaxed))));
+    engine_.setUnisonDetuneCents(detuneCents_->load(relaxed));
+    engine_.setStereoSpread(spreadPercent_->load(relaxed) * 0.01f);
+    engine_.setOscLevel(oscLevelPercent_->load(relaxed) * 0.01f);
+    engine_.setSubLevel(subLevelPercent_->load(relaxed) * 0.01f);
+    engine_.setNoiseLevel(noiseLevelPercent_->load(relaxed) * 0.01f);
 }
 
 juce::AudioProcessorEditor* SynthLabProcessor::createEditor()

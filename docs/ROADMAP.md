@@ -34,7 +34,7 @@ Later ideas: wavetable oscillators, ladder filter, FM, MPE, microtuning.
 - [x] Step 3: MIDI parsing, note → Hz, velocity, `LinearSmoother`, `NoteStack`, `MonoVoice` (legato + glide), sample-accurate block splitting, Level/Glide parameters via atomics, lesson 03
 - [x] Step 4: `Adsr` (exponential segments, explicit FSM, retrigger from current level, rates not times), `MonoVoice` legato vs retrigger, Attack/Decay/Sustain/Release parameters, `render_adsr`, lesson 04
 - [x] Step 5: `Oscillator` (sine, saw, square, triangle; PolyBLEP + PolyBLAMP), `fft` + spectrum/aliasing tests, Waveform and Anti-aliasing parameters, `render_osc`, `tools/plot_spectrum.py`, lesson 05
-- [ ] Step 6
+- [x] Step 6: 16-voice pool in `SynthEngine` (allocation, stealing, mono mode at Voices = 1), `Voice` with unison (detune, equal-power stereo spread, random phases), sub oscillator, white noise (`XorShift32`), stereo output, Voices/Unison/Detune/Spread/mixer parameters, `render_chord`, lesson 06
 - [ ] Step 7
 - [ ] Step 8
 - [ ] Step 9

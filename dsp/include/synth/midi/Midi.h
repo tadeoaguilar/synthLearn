@@ -77,6 +77,13 @@ struct MidiEvent
     return a4Hz * std::exp2((note - 69.0) / 12.0);
 }
 
+// A pitch offset in cents (1/100 of a semitone) as a frequency ratio:
+// 1200 cents = one octave = x2. Used for unison detune (Lesson 06).
+[[nodiscard]] inline double centsToRatio(double cents) noexcept
+{
+    return std::exp2(cents / 1200.0);
+}
+
 // Velocity (0-1) to linear gain. A square law: half velocity -> 0.25 gain,
 // about -12 dB. Linear (gain = velocity) feels too compressed, because
 // loudness perception is roughly logarithmic (Lesson 00).

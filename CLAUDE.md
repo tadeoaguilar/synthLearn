@@ -29,7 +29,7 @@ The Mac build also makes the plugin (VST3/AU/Standalone under `build/plugin/synt
 
 Warnings on clang are `-Wall -Wextra -Wpedantic`. Keep both MSVC and clang builds warning-free.
 
-New test files must be added to `tests/CMakeLists.txt`. The test binary replaces global `operator new` (`tests/support/AllocationCounter.cpp`); use `synth::test::AllocationCounter` to assert real-time code does not allocate. Tests are auto-registered with CTest via `catch_discover_tests`.
+New test files must be added to `tests/CMakeLists.txt`. The test binary replaces global `operator new` (`tests/support/AllocationCounter.cpp`); use `synth::test::AllocationCounter` to assert real-time code does not allocate. Tests are auto-registered with CTest via `catch_discover_tests`. Keep `[` and `]` balanced in test names (e.g. not "[0, 1)"): CMake's list parsing treats brackets specially, and one unbalanced name merges every later test into a single broken CTest entry.
 
 ## Architecture rules
 - `dsp/` is a pure C++20 library (`synth::dsp`, namespace `synth`, headers under `dsp/include/synth/<area>/`). **It must never include JUCE** and does no file I/O. Offline file I/O (WAV writing, render programs like `render_sine`) lives in `render/` (`synth::render`); plotting helpers are stdlib-only Python in `tools/`. `plugin/` (from Step 2) is a thin JUCE wrapper that depends on `dsp/`, never the reverse.

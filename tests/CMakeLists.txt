@@ -4,11 +4,13 @@ add_executable(synth_tests
     FftTests.cpp
     LinearSmootherTests.cpp
     MidiTests.cpp
-    MonoVoiceTests.cpp
+    NoiseTests.cpp
     NoteStackTests.cpp
     OscillatorTests.cpp
+    PanTests.cpp
     SineOscillatorTests.cpp
     SynthEngineTests.cpp
+    VoiceTests.cpp
     WavWriterTests.cpp
     support/AllocationCounter.cpp   # replaces global operator new (see the file)
 )

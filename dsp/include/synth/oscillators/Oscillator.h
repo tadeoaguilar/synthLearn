@@ -76,6 +76,10 @@ public:
 
     void reset() noexcept { phase_ = 0.0; }
 
+    // Jump to a phase (wrapped into [0, 1)). Unison starts its oscillators
+    // at random phases (Lesson 06).
+    void setPhase(double phase) noexcept { phase_ = phase - std::floor(phase); }
+
     // Must stay below sampleRate / 2. PolyBLEP assumes at most one jump per
     // sample, which holds as long as dt < 0.5. MIDI's top note (12.5 kHz) is
     // well inside that at 44.1 kHz and above.
